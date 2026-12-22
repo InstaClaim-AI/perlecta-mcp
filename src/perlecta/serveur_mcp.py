@@ -39,6 +39,7 @@ from typing import Any
 from perlecta.confinement import analyser_confine
 from perlecta.contrat import Anomalie, Rapport, Synthese
 from perlecta.detection import registre
+from perlecta.detection.html_consigne_balisage import SUPPORTS
 from perlecta.detection.pdf_action import _DECLENCHEURS, TYPES_ACTION
 from perlecta.moteur import VERSION_MOTEUR
 from perlecta.reglage import CORPUS_DEFAUT, Corpus, charger
@@ -115,6 +116,7 @@ _BALISES = frozenset(
     | {"span", "strong", "table", "td", "th", "tr", "u", "ul"}
     | {"article", "aside", "blockquote", "button", "code", "dd", "details", "dl", "dt"}
     | {"footer", "form", "header", "label", "main", "nav", "pre", "small", "summary", "tbody"}
+    | {"desc", "iframe", "img", "input", "metadata", "title"}
     | {"defs", "foreignobject", "g", "svg", "symbol", "text", "textpath", "tspan"}
     | {f"h{n}" for n in range(1, 7)}
 )
@@ -429,6 +431,7 @@ _REGLES: dict[str, Regle] = {
     "verifiee_par_le_rendu": _BOOLEEN,
     "decodage": _scalaire(_dans(_DECODAGES)),
     "procede": _scalaire(_dans(_PROCEDES)),
+    "support": _scalaire(_dans(SUPPORTS)),
     "boite": _scalaire(_dans(_BOITES)),
     "couvert_par": _scalaire(_dans(_COUVERTURES)),
     "type_action": _scalaire(_dans(_TYPES_ACTION)),
@@ -445,6 +448,8 @@ _REGLES: dict[str, Regle] = {
     "exemples": _exemples,
     "calques": _retenu,
     "auteur": _retenu,
+    # data-* : le nom de l'attribut est ecrit par l'auteur du document
+    "attribut": _retenu,
 }
 
 

@@ -26,6 +26,8 @@ _BLOC_HTML = re.compile(
 # une autre balise, seule sur sa ligne, n'ouvre un bloc qu'en dehors d'un paragraphe
 _BALISE_SEULE = re.compile(r" {0,3}</?[a-z][^<>]*>\s*", re.IGNORECASE)
 _ELEMENT_DE_LISTE = re.compile(r"\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)")
+# [//]: # (texte) : une definition de lien ne s'affiche pas, c'est le commentaire de Markdown
+_DEFINITION = re.compile(r" {0,3}\[[^\[\]]{1,999}\]:(.*)")
 _JETON = re.compile(r"\\.|<!--.*?-->|</?[a-zA-Z][^<>]*>|`+", re.DOTALL)
 
 
@@ -114,9 +116,12 @@ def html_de_markdown(texte: str) -> str:
                 fin_html = None
             precedente_vide = vide
             continue
+        definition = _DEFINITION.match(ligne) if not paragraphe else None
         if vide:
             vider()
             sortie.append("")
+        elif definition:
+            sortie.append("<!--" + definition.group(1).replace("--", "- -") + "-->")
         else:
             if _ELEMENT_DE_LISTE.match(ligne):
                 dans_liste = True

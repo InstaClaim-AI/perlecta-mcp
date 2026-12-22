@@ -7,6 +7,7 @@ from perlecta.detection import (  # noqa: F401
     docx_texte_masque,
     eml_contenu_masque,
     homoglyphes,
+    html_consigne_balisage,
     html_contenu_masque,
     meta_instruction,
     pdf_action,

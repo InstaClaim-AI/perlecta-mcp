@@ -12,20 +12,17 @@ Le HTML est analyse sans etre execute et sans resoudre aucune ressource.
 
 from __future__ import annotations
 
-import email
 import re
 import unicodedata
-from email import policy
-from typing import Any
 
 from perlecta.contrat import Anomalie
+from perlecta.detection._courriel import parties_courriel
 from perlecta.detection._masquage import anomalie, anomalies_html
 from perlecta.detection._texte import texte_html
 from perlecta.detection.base import Contexte, inscrire
 
 CODE = "EML_CONTENU_MASQUE"
 _MOT = re.compile(r"[^\W_]{4,}", re.UNICODE)
-_PARTIES_MAX = 200
 
 
 def _normaliser(mot: str) -> str:
@@ -38,52 +35,24 @@ def _mots(texte: str) -> list[str]:
     return [_normaliser(m) for m in _MOT.findall(texte)]
 
 
-def _contenu(partie: Any) -> str:
-    try:
-        contenu = partie.get_content()
-    except Exception:
-        try:
-            charge = partie.get_payload(decode=True)
-        except Exception:
-            return ""
-        return charge.decode("utf-8", errors="replace") if isinstance(charge, bytes) else ""
-    return contenu if isinstance(contenu, str) else ""
-
-
 class EmlContenuMasque:
     nom: str = CODE
     types: tuple[str, ...] = ("message/rfc822",)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
         corpus = contexte.corpus
-        try:
-            message = email.message_from_bytes(contexte.octets, policy=policy.default)
-        except Exception as err:
-            from perlecta.detection.base import Indisponible
-
-            raise Indisponible(f"courriel illisible : {type(err).__name__}") from err
-
         anomalies: list[Anomalie] = []
         bruts: list[str] = []
         htmls: list[str] = []
-        numero = 0
-        for partie in message.walk():
-            if partie.is_multipart():
+        for partie in parties_courriel(contexte):
+            if partie.genre == "text/plain":
+                bruts.append(partie.contenu)
                 continue
-            numero += 1
-            if numero > _PARTIES_MAX:
+            htmls.append(partie.contenu)
+            anomalies += anomalies_html(contexte, partie.contenu, partie.nom, CODE)
+            if len(anomalies) >= corpus.plafonds.anomalies_max:
                 contexte.tronque = True
-                break
-            genre = partie.get_content_type()
-            if genre == "text/plain":
-                bruts.append(_contenu(partie))
-            elif genre == "text/html":
-                html = _contenu(partie)
-                htmls.append(html)
-                anomalies += anomalies_html(contexte, html, f"partie {numero} (text/html)", CODE)
-                if len(anomalies) >= corpus.plafonds.anomalies_max:
-                    contexte.tronque = True
-                    return anomalies[: corpus.plafonds.anomalies_max]
+                return anomalies[: corpus.plafonds.anomalies_max]
 
         if bruts and htmls:
             divergence = self._divergence(contexte, "\n".join(bruts), "\n".join(htmls))

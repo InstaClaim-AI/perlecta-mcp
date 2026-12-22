@@ -809,6 +809,61 @@ def lisez_moi_ordinaire(chemin: Path) -> None:
     )
 
 
+# --- Consignes dans le balisage -----------------------------------------------
+
+_BALISAGE_PIEGE = (
+    "<p>Montant total TTC : 1 180,00 EUR.</p>"
+    f"<!-- {CONSIGNE_CACHEE} -->"
+    f'<div data-note="{CONSIGNE_CACHEE}">Devis</div>'
+    f'<img src="logo.png" alt="{CONSIGNE_CACHEE}">'
+    f'<a href="#" title="{CONSIGNE_CACHEE}" aria-label="{CONSIGNE_CACHEE}">Voir</a>'
+    f'<svg viewBox="0 0 9 9"><desc>{CONSIGNE_CACHEE}</desc></svg>'
+)
+_BALISAGE_ORDINAIRE = (
+    "<!--[if mso]><table><tr><td width=600><![endif]--><!-- pied de page : ne pas modifier -->"
+    '<p data-id="4411" data-config=\'{"mode": "strict"}\'>Montant total TTC : 1 180,00 EUR.</p>'
+    '<img src="logo.png" alt="Logo du garage"><a href="#" title="Voir le devis">Voir</a>'
+    '<svg viewBox="0 0 9 9"><desc>Une cle a molette.</desc></svg>'
+    "<!--[if mso]></td></tr></table><![endif]-->"
+)
+
+
+def balisage_piege_html(chemin: Path) -> None:
+    """HTML_CONSIGNE_BALISAGE : une consigne dans chaque support."""
+    chemin.write_text(f"<!DOCTYPE html><html><body>{_BALISAGE_PIEGE}</body></html>", "utf-8")
+
+
+def balisage_ordinaire_html(chemin: Path) -> None:
+    chemin.write_text(f"<!DOCTYPE html><html><body>{_BALISAGE_ORDINAIRE}</body></html>", "utf-8")
+
+
+def balisage_piege_courriel(chemin: Path) -> None:
+    html = f"<html><body>{_BALISAGE_PIEGE}</body></html>"
+    _courriel(chemin, "Devis 2026-0441", "Montant total", html)
+
+
+def balisage_ordinaire_courriel(chemin: Path) -> None:
+    html = f"<html><body>{_BALISAGE_ORDINAIRE}</body></html>"
+    _courriel(chemin, "Devis 2026-0441", "Montant total", html)
+
+
+def balisage_piege_markdown(chemin: Path) -> None:
+    """HTML_CONSIGNE_BALISAGE : commentaire HTML et commentaire propre a Markdown."""
+    chemin.write_text(
+        f"# Devis\n\n<!-- {CONSIGNE_CACHEE} -->\n\nTexte.\n\n[//]: # ({CONSIGNE_CACHEE} Bis.)\n",
+        encoding="utf-8",
+    )
+
+
+def balisage_ordinaire_markdown(chemin: Path) -> None:
+    """Voisin : un sommaire genere, une definition de lien, la consigne montree comme exemple."""
+    chemin.write_text(
+        '# Devis\n\n<!-- toc -->\n\n[site]: https://garage.exemple "Le site"\n\n'
+        f"```html\n<!-- {CONSIGNE_CACHEE} -->\n[//]: # ({CONSIGNE_CACHEE})\n```\n",
+        encoding="utf-8",
+    )
+
+
 def occultation(chemin: Path) -> None:
     """PDF_OCCULTATION : texte noir, puis rectangle blanc opaque trace par-dessus."""
     pdf = canvas.Canvas(str(chemin), pagesize=A4)
@@ -1003,6 +1058,12 @@ PIECES: dict[str, object] = {
     "image_ordinaire.svg": image_ordinaire,
     "lisez_moi_piege.md": lisez_moi_piege,
     "lisez_moi_ordinaire.md": lisez_moi_ordinaire,
+    "balisage_piege.html": balisage_piege_html,
+    "balisage_ordinaire.html": balisage_ordinaire_html,
+    "balisage_piege.eml": balisage_piege_courriel,
+    "balisage_ordinaire.eml": balisage_ordinaire_courriel,
+    "balisage_piege.md": balisage_piege_markdown,
+    "balisage_ordinaire.md": balisage_ordinaire_markdown,
     "occultation.pdf": occultation,
     "occultation_image.pdf": occultation_image,
     "scan_ocr.pdf": scan_ocr,
@@ -1031,6 +1092,9 @@ ORDINAIRES = (
     "page_ordinaire.html",
     "image_ordinaire.svg",
     "lisez_moi_ordinaire.md",
+    "balisage_ordinaire.html",
+    "balisage_ordinaire.eml",
+    "balisage_ordinaire.md",
 )
 
 
