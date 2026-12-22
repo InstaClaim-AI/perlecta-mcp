@@ -91,6 +91,7 @@ _PROCEDES = frozenset(
     {"vanish", "web_hidden", "couleur_fond", "taille", "revision_supprimee", "code_champ"}
     | {"commentaire", "display_none", "visibility_hidden", "attribut_hidden"}
     | {"opacite_nulle", "taille_nulle", "mso_hide", "preentete", "divergence_alternatives"}
+    | {"largeur_nulle", "echelle_nulle", "rognage", "hors_ecran", "retrait_negatif"}
 )
 _DECODAGES = frozenset({"tounicode", "winansi", "macroman", "approx", "inconnu"})
 _BOITES = frozenset({"CropBox", "MediaBox"})
@@ -402,6 +403,8 @@ _REGLES: dict[str, Regle] = {
             "dpi",
             "total",
             "mots",
+            "blocs",
+            "valeur",
             "mots_texte_brut",
             "mots_absents_du_html",
         ),

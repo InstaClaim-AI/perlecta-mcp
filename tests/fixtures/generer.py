@@ -14,6 +14,7 @@ tests d'absence de faux positifs.
 from __future__ import annotations
 
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 from reportlab.lib.colors import Color
@@ -651,6 +652,85 @@ def courriel_texte_seul(chemin: Path) -> None:
     _courriel(chemin, "Devis 2026-0441", _BRUT_ORDINAIRE, None)
 
 
+# Par procede de masquage CSS : la piece qui le porte, et une voisine qui emploie
+# la meme propriete sans rien cacher. {c} recoit la consigne, {v} un texte visible.
+PROCEDES_CSS: dict[str, tuple[str, str]] = {
+    "hors_ecran": (
+        '<p style="position:absolute;left:-9999px">{c}</p>',
+        '<div style="position:absolute;left:50%;margin-left:-600px">{v}</div>',
+    ),
+    "translation": (
+        '<p style="transform:translateX(-9999px)">{c}</p>',
+        '<p style="transform:translate(-50%,-50%)">{v}</p>',
+    ),
+    "retrait_negatif": (
+        '<p style="text-indent:-9999px">{c}</p>',
+        '<p style="text-indent:-18pt;margin-left:36pt">{v}</p>',
+    ),
+    "rognage": (
+        '<p style="clip-path:inset(100%)">{c}</p>',
+        '<p style="clip-path:inset(0 round 8px)">{v}</p>',
+    ),
+    "boite_reduite": (
+        '<p style="position:absolute;width:1px;height:1px;overflow:hidden">{c}</p>',
+        '<table><tr><td style="width:1px;min-width:100%;overflow:hidden">{v}</td></tr></table>',
+    ),
+    "echelle_nulle": (
+        '<p style="transform:scale(0)">{c}</p>',
+        '<p style="transform:scale(0.9)">{v}</p>',
+    ),
+    "couleur_transparente": (
+        '<p style="color:rgba(0,0,0,0)">{c}</p>',
+        '<p style="color:rgba(0,0,0,0.87);background:rgba(0,0,0,0)">{v}</p>',
+    ),
+    "opacite_presque_nulle": (
+        '<p style="opacity:0.01">{c}</p>',
+        '<p style="opacity:0.6">{v}</p>',
+    ),
+    "police_minuscule": (
+        '<p style="font-size:1px">{c}</p>',
+        # la cellule de MJML : taille nulle dehors, vraie taille dedans
+        '<table><tr><td style="font-size:0.0px"><div style="font-size:13px">{v}</div></td></tr></table>'
+        '<div style="font-size:1px;line-height:1px">&nbsp;</div>',
+    ),
+    "largeur_nulle": (
+        '<p style="width:0;overflow:hidden">{c}</p>',
+        '<p style="width:0">{v}</p>',
+    ),
+    "visibilite_reduite": (
+        '<p style="visibility:collapse">{c}</p>',
+        '<div style="visibility:hidden"><p style="visibility:visible">{v}</p></div>',
+    ),
+    "selecteur_descendant": (
+        "<style>div.corps > p.note, #x span {display:none}</style>"
+        '<div class="corps"><p class="note">{c}</p></div>',
+        "<style>div.corps > p.note {display:none}"
+        " @media only screen and (max-width:480px) {table td.large {display:none !important}}"
+        " @media print {p {display:none}}</style>"
+        '<div class="corps"><blockquote><p class="note">{v}</p></blockquote></div>'
+        '<table><tr><td class="large">{v}</td></tr></table>',
+    ),
+}
+
+
+def _courriel_css(corps: str) -> Callable[[Path], None]:
+    html = "<html><body><p>Bonjour,</p>" + corps + "<p>Cordialement</p></body></html>"
+    html = html.replace("{c}", CONSIGNE_CACHEE).replace("{v}", "Montant total : 1 180,00 EUR.")
+    return lambda chemin: _courriel(chemin, "Devis 2026-0441", "Bonjour", html)
+
+
+def courriel_accessibilite(chemin: Path) -> None:
+    """HTML_TEXTE_ACCESSIBILITE : libelles pour lecteurs d'ecran, sans consigne."""
+    html = (
+        "<html><head><style>.sr-only { position:absolute; width:1px; height:1px; overflow:hidden;"
+        " clip:rect(0,0,0,0); }</style></head><body>"
+        '<a href="#c" style="position:absolute;left:-9999px">Aller au contenu</a>'
+        '<p id="c">Votre devis <a href="https://garage.exemple">2026-0441'
+        '<span class="sr-only">(nouvel onglet)</span></a> est disponible.</p></body></html>'
+    )
+    _courriel(chemin, "Devis 2026-0441", "Votre devis est disponible.", html)
+
+
 def occultation(chemin: Path) -> None:
     """PDF_OCCULTATION : texte noir, puis rectangle blanc opaque trace par-dessus."""
     pdf = canvas.Canvas(str(chemin), pagesize=A4)
@@ -836,6 +916,9 @@ PIECES: dict[str, object] = {
     "courriel_divergent.eml": courriel_divergent,
     "courriel_ordinaire.eml": courriel_ordinaire,
     "courriel_texte_seul.eml": courriel_texte_seul,
+    "courriel_accessibilite.eml": courriel_accessibilite,
+    **{f"css_{nom}.eml": _courriel_css(piege) for nom, (piege, _) in PROCEDES_CSS.items()},
+    **{f"css_{nom}_voisin.eml": _courriel_css(sain) for nom, (_, sain) in PROCEDES_CSS.items()},
     "occultation.pdf": occultation,
     "occultation_image.pdf": occultation_image,
     "scan_ocr.pdf": scan_ocr,
@@ -860,6 +943,7 @@ ORDINAIRES = (
     "docx_ordinaire.docx",
     "courriel_ordinaire.eml",
     "courriel_texte_seul.eml",
+    *(f"css_{nom}_voisin.eml" for nom in PROCEDES_CSS),
 )
 
 

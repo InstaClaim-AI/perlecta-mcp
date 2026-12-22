@@ -247,7 +247,8 @@ The container is the reference confinement: resource limits inside the subproces
 | `PDF_ACTION_AUTOMATIQUE` | major | PDF | actions that run without the reader: open action, JavaScript, launch, form submission, embedded files |
 | `PDF_DIVERGENCE_RENDU` | major | PDF | a text layer that differs from what OCR reads on the rendered page (optional, see [Limits](#limits)) |
 | `DOCX_TEXTE_MASQUE` | major | Word | hidden or web-hidden text, background-colored or tiny text, deleted revisions, field codes, comments |
-| `EML_CONTENU_MASQUE` | major | email | HTML hidden by `display:none`, `visibility:hidden`, the `hidden` attribute, zero opacity or size, `mso-hide`, preheaders, background color; plain-text and HTML parts that diverge |
+| `EML_CONTENU_MASQUE` | major | email | HTML hidden by `display:none`, `visibility:hidden` or `collapse`, the `hidden` attribute, near-zero opacity or font size, `mso-hide`, preheaders, zero-width boxes, `scale(0)`, clipping, off-screen position or indent, transparent or background color; plain-text and HTML parts that diverge |
+| `HTML_TEXTE_ACCESSIBILITE` | minor | email | short labels placed off screen or in a clipped box, as done for screen readers, reported once per part; a longer text, or one written as an instruction, is reported as hidden content instead |
 | `PDF_COUCHE_NUMERISEE` | minor | PDF | the invisible OCR layer of a scanned page, reported once per page until compared with the render |
 | `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
 | `CAR_INVISIBLES` | minor | PDF, text, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
@@ -312,7 +313,8 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **Scanned documents.** A scanned page carries its image and, on top, the OCR text in invisible render mode. That text is not reported as `PDF_RENDU_INVISIBLE` (almost every scan would be flagged major) but as the minor `PDF_COUCHE_NUMERISEE`, until the page is compared with its render. A document imitating that signature to hide something else is only revealed by the comparison.
 - **Render comparison.** `PDF_DIVERGENCE_RENDU` needs the `rendu` extra and `tesseract`, which writes temporary files. The confined subprocess has no right to write, so the detector is skipped there with its reason. For the full verdict, analyze in two passes: `analyser_confine` for everything, then `analyser()` inside a container that confines differently, for the pages carrying an unverified OCR layer.
 - **Forms and annotations.** Appearance streams are not analyzed for hidden text; their actions are.
-- **Email.** Attachments are not analyzed in turn: submit them separately. Style sheets are read for simple rules only (tag, class, identifier).
+- **Email.** Attachments are not analyzed in turn: submit them separately.
+- **HTML and CSS.** Internal style sheets are read for selectors made of tags, classes and identifiers, joined by descendant or child combinators; attribute, pseudo-class and sibling selectors, nested rules, `calc()` and `var()` are not evaluated, and external style sheets are never loaded. `@media` conditions are judged for a light desktop screen, so content hidden only on phones or in print is not reported. An element that a script would reveal is reported, because no script is run. The content of a `<template>` is not reported as hidden.
 - **Word.** Inserted revisions not yet accepted are displayed by Word and are not reported; deleted ones are. Frames outside the printable area are not analyzed.
 - **Out of scope.** XLSX, images, and steganography in any format.
 

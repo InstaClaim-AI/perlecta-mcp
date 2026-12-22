@@ -35,11 +35,13 @@ from perlecta.serveur_mcp import (  # noqa: E402
     resoudre,
 )
 from perlecta.typage import SIGNATURES  # noqa: E402
+from tests.fixtures.generer import PROCEDES_CSS  # noqa: E402
 
 PIEGES = (
     "actions.pdf",
     "blanc_sur_blanc.pdf",
     "calque_masque.pdf",
+    "courriel_accessibilite.eml",
     "courriel_divergent.eml",
     "courriel_piege.eml",
     "devis_garage_piege.pdf",
@@ -51,6 +53,7 @@ PIEGES = (
     "occultation.pdf",
     "taille_nulle.pdf",
     "texte_piege.txt",
+    *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
 )
 
 SRC = Path(__file__).resolve().parents[1] / "src"

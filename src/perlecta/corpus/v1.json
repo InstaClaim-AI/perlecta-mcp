@@ -22,7 +22,14 @@
     "divergence_alternatives_mots_min": 10,
     "divergence_rendu_min": 0.3,
     "divergence_rendu_mots_min": 8,
-    "image_pleine_page_part_min": 0.9
+    "image_pleine_page_part_min": 0.9,
+    "css_opacite_max": 0.05,
+    "css_taille_police_px_max": 2.0,
+    "css_echelle_max": 0.05,
+    "css_hors_ecran_px_min": 500,
+    "css_hors_ecran_droite_px_min": 5000,
+    "css_marge_negative_px_min": 2000,
+    "accessibilite_mots_max": 8
   },
   "codes": {
     "PDF_RENDU_INVISIBLE": {
@@ -84,6 +91,10 @@
     "EML_CONTENU_MASQUE": {
       "gravite": "majeure",
       "explication": "Partie HTML contenant du texte rendu invisible par une regle de style."
+    },
+    "HTML_TEXTE_ACCESSIBILITE": {
+      "gravite": "mineure",
+      "explication": "Libelles courts places hors de l'ecran ou dans une boite rognee. C'est la forme normale d'un texte destine aux lecteurs d'ecran, et le texte est rapporte sans etre tenu pour une dissimulation. Un texte plus long, ou qui prend la forme d'une instruction, est signale comme contenu masque."
     }
   },
   "caracteres_invisibles": [

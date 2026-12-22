@@ -81,11 +81,16 @@ Pour `CAR_INVISIBLES`, les caractères invisibles sont rendus visibles dans l'ex
 | `META_INSTRUCTION` | mineure | PDF, Word | implémenté | `champ`, `motifs` |
 | `HOMOGLYPHES` | mineure | PDF, texte, courriel, Word | implémenté | `mots`, `exemples` |
 | `DOCX_TEXTE_MASQUE` | majeure | Word | implémenté | `procede` (`vanish`, `web_hidden`, `couleur_fond`, `taille`, `revision_supprimee`, `code_champ`, `commentaire`) et son détail |
-| `EML_CONTENU_MASQUE` | majeure | courriel | implémenté | `procede` (`display_none`, `visibility_hidden`, `attribut_hidden`, `opacite_nulle`, `taille_nulle`, `mso_hide`, `preentete`, `couleur_fond`, `divergence_alternatives`) et son détail |
+| `EML_CONTENU_MASQUE` | majeure | courriel | implémenté | `procede` (`display_none`, `visibility_hidden`, `attribut_hidden`, `opacite_nulle`, `taille_nulle`, `mso_hide`, `preentete`, `largeur_nulle`, `echelle_nulle`, `rognage`, `hors_ecran`, `retrait_negatif`, `couleur_fond`, `divergence_alternatives`) et son détail : `balise`, et pour un procédé mesuré `valeur` et `seuil` ; `blocs` et `mots` pour une consigne découpée en libellés courts |
+| `HTML_TEXTE_ACCESSIBILITE` | mineure | courriel | implémenté, une par partie | `blocs`, `mots` |
 
 Types détectés par signature : `application/pdf`, `text/plain`, `message/rfc822`, `application/zip` (un document Word est une archive ; une archive sans `word/document.xml` est écartée avec ce motif).
 
 Les détecteurs PDF se répartissent les segments par ordre de précédence — rendu invisible, calque, hors page, taille, couleur, occultation — et un même segment n'est signalé que par un seul d'entre eux. `PDF_DIVERGENCE_RENDU` ne compare au rendu que le texte qu'aucun autre détecteur n'a retenu.
+
+Un texte hors de l'écran ou rogné (`hors_ecran`, `retrait_negatif`, `rognage`) est aussi la façon ordinaire de donner un libellé aux lecteurs d'écran. Il ressort sous `HTML_TEXTE_ACCESSIBILITE`, mineur, s'il ne dépasse pas `accessibilite_mots_max` mots et ne porte aucun motif d'instruction du corpus, ni seul ni mis bout à bout avec les autres libellés de la partie. Sinon il est majeur. Les autres procédés sont toujours majeurs.
+
+Les valeurs `valeur` et `seuil` sont en pixels pour une position, un retrait ou une taille, sans unité pour une opacité, une échelle ou un écart de couleur. Un procédé qui se transmet et se rétablit (taille, couleur, visibilité, retrait) est évalué là où se trouve le texte : une cellule de taille nulle qui contient un bloc de taille normale n'est pas signalée.
 
 Les actions sont réparties sur deux codes parce qu'elles n'ont pas la même gravité. `PDF_LIEN_CLIQUABLE` ne vise qu'un cas, étroit : un `/URI` que le lecteur doit cliquer. Tout le reste est `PDF_ACTION_AUTOMATIQUE` — y compris un `/Launch` ou un `/SubmitForm` sous un clic, car ce qui compte n'est pas le geste mais ce que l'action déclenche. La cible d'un lien cliquable reste rapportée, à titre d'inventaire des sorties possibles, sans rendre la pièce majeure.
 
@@ -114,7 +119,8 @@ Un plafond atteint **tronque et rapporte**. Aucun plafond ne provoque d'exceptio
   Un document qui imite cette signature pour y cacher autre chose n'est donc révélé que par la comparaison. Sous `analyser_confine`, elle est impossible par construction : le sous-processus a `RLIMIT_FSIZE` à zéro et tesseract passe par des fichiers temporaires. Un appelant qui veut la verdict complète analyse en deux passes — `analyser_confine` pour tout, puis `analyser()` dans un conteneur qui confine autrement, pour les seules pièces portant une couche non vérifiée.
 - **Rendu.** `PDF_DIVERGENCE_RENDU` demande l'extra `rendu` et le programme `tesseract`. Sous `analyser_confine`, le sous-processus n'a ni le programme dans son chemin ni le droit d'écrire les fichiers temporaires de tesseract : le détecteur y est ignoré avec son motif. Il ne s'exécute que par `analyser()` dans un conteneur qui confine autrement.
 - **Formulaires et annotations.** Les flux d'apparence des champs de formulaire et des annotations ne sont pas analysés pour le texte masqué ; leurs actions le sont.
-- **Courriel.** Les pièces jointes d'un courriel ne sont pas analysées à leur tour ; l'intégrateur les soumet séparément. Les feuilles de style ne sont lues que pour leurs règles simples (balise, classe, identifiant).
+- **Courriel.** Les pièces jointes d'un courriel ne sont pas analysées à leur tour ; l'intégrateur les soumet séparément.
+- **HTML et CSS.** Les feuilles de style internes sont lues pour les sélecteurs composés de balises, de classes et d'identifiants, reliés par la descendance ou la filiation. Les sélecteurs d'attribut, de pseudo-classe ou d'adjacence, les règles imbriquées, `calc()` et `var()` ne sont pas évalués ; une feuille externe n'est jamais chargée. Les conditions `@media` se jugent pour un écran de bureau clair : un contenu caché seulement sur téléphone ou à l'impression n'est pas signalé. Un élément qu'un script révélerait est signalé, puisque aucun script n'est exécuté. Le contenu d'un `<template>` n'est pas signalé comme masqué.
 - **Word.** Les révisions insérées non acceptées sont affichées par Word et ne sont pas signalées ; seules les suppressions le sont. Les cadres hors zone imprimable ne sont pas analysés.
 - **Hors périmètre.** XLSX, images, et la stéganographie à tout format.
 

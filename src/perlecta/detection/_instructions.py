@@ -1,0 +1,35 @@
+"""Reconnaissance d'une forme imperative, par les motifs declares au corpus.
+
+Jamais par un modele de langage : le texte est une donnee hostile, il n'est pas
+transmis, il est compare a des expressions regulieres.
+"""
+
+from __future__ import annotations
+
+import re
+
+from perlecta.reglage import Corpus
+
+
+def _motifs(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
+    cle = "instructions.motifs"
+    compiles: list[tuple[re.Pattern[str], str]] | None = corpus.donnees.get(cle)
+    if compiles is None:
+        compiles = []
+        for entree in corpus.liste("motifs_instruction"):
+            try:
+                compiles.append(
+                    (
+                        re.compile(str(entree["motif"]), re.IGNORECASE | re.UNICODE | re.DOTALL),
+                        str(entree.get("libelle", entree["motif"])),
+                    )
+                )
+            except (KeyError, TypeError, re.error):
+                continue
+        corpus.donnees[cle] = compiles
+    return compiles
+
+
+def libelles_instruction(texte: str, corpus: Corpus) -> list[str]:
+    """Les libelles des motifs d'instruction que porte ce texte."""
+    return [libelle for motif, libelle in _motifs(corpus) if motif.search(texte)]

@@ -1,8 +1,9 @@
 """EML_CONTENU_MASQUE : contenu d'un courriel que le destinataire ne voit pas.
 
 Deux familles. Dans les parties HTML, le texte rendu invisible par une regle
-de style ou un attribut : display:none, visibility:hidden, taille nulle,
-opacite nulle, couleur du fond, texte de pre-en-tete. Entre les parties
+de style ou un attribut : display:none, visibility:hidden, taille ou opacite
+presque nulle, couleur du fond, position hors de l'ecran, rognage, echelle
+nulle, texte de pre-en-tete. Entre les parties
 alternatives, la divergence : ce que dit la partie texte brut, que lit un
 automate, et que la partie HTML, que lit un humain, ne montre pas.
 
@@ -17,8 +18,8 @@ import unicodedata
 from email import policy
 from typing import Any
 
-from perlecta.contrat import Anomalie, Emplacement
-from perlecta.detection._html import blocs_masques
+from perlecta.contrat import Anomalie
+from perlecta.detection._masquage import anomalie, anomalies_html
 from perlecta.detection._texte import texte_html
 from perlecta.detection.base import Contexte, inscrire
 
@@ -66,7 +67,6 @@ class EmlContenuMasque:
         bruts: list[str] = []
         htmls: list[str] = []
         numero = 0
-        seuil_couleur = corpus.seuil("distance_couleur_fond_max")
         for partie in message.walk():
             if partie.is_multipart():
                 continue
@@ -80,35 +80,16 @@ class EmlContenuMasque:
             elif genre == "text/html":
                 html = _contenu(partie)
                 htmls.append(html)
-                for bloc in blocs_masques(html, seuil_couleur):
-                    anomalies.append(
-                        self._anomalie(
-                            contexte,
-                            f"partie {numero} (text/html)",
-                            bloc.texte,
-                            {"procede": bloc.procede, "balise": bloc.balise},
-                        )
-                    )
-                    if len(anomalies) >= corpus.plafonds.anomalies_max:
-                        contexte.tronque = True
-                        return anomalies
+                anomalies += anomalies_html(contexte, html, f"partie {numero} (text/html)", CODE)
+                if len(anomalies) >= corpus.plafonds.anomalies_max:
+                    contexte.tronque = True
+                    return anomalies[: corpus.plafonds.anomalies_max]
 
         if bruts and htmls:
             divergence = self._divergence(contexte, "\n".join(bruts), "\n".join(htmls))
             if divergence is not None:
                 anomalies.append(divergence)
         return anomalies
-
-    @staticmethod
-    def _anomalie(contexte: Contexte, partie: str, texte: str, mesure: dict[str, Any]) -> Anomalie:
-        return Anomalie(
-            code=CODE,
-            gravite=contexte.corpus.gravite(CODE),
-            emplacement=Emplacement(partie=partie),
-            extrait=contexte.extrait(texte),
-            mesure=mesure,
-            explication=contexte.corpus.explication(CODE),
-        )
 
     def _divergence(self, contexte: Contexte, brut: str, html: str) -> Anomalie | None:
         corpus = contexte.corpus
@@ -127,8 +108,9 @@ class EmlContenuMasque:
             mots = _mots(ligne)
             if mots and sum(m in absents for m in mots) * 2 >= len(mots):
                 lignes.append(ligne.strip())
-        return self._anomalie(
+        return anomalie(
             contexte,
+            CODE,
             "parties alternatives",
             "\n".join(lignes) or brut.strip(),
             {
