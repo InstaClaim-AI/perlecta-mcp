@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from typing import Any
 
 from perlecta.contrat import Anomalie, Emplacement
+from perlecta.detection._csv import cellules
 from perlecta.detection._texte import parties_texte, types_textuels
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.reglage import Corpus
+from perlecta.typage import TYPE_CSV
 
 CODE = "HOMOGLYPHES"
 _MOT = re.compile(r"[^\W\d_]+", re.UNICODE)
@@ -88,18 +91,39 @@ def mots_mixtes(texte: str, reglages: _Reglages) -> list[tuple[str, list[str]]]:
     return resultat
 
 
+def _textes(contexte: Contexte) -> Iterator[tuple[str, Emplacement, dict[str, int]]]:
+    """Les textes a lire : les cellules d'un lot CSV, sinon les parties du document."""
+    if contexte.type_detecte == TYPE_CSV:
+        for cellule in cellules(contexte):
+            # un mot qui melange deux systemes d'ecriture n'est jamais en ASCII seul
+            if not cellule.texte.isascii():
+                yield cellule.texte, cellule.emplacement, cellule.mesure
+        return
+    for partie in parties_texte(contexte):
+        yield partie.texte, Emplacement(page=partie.page, partie=partie.nom), {}
+
+
 class Homoglyphes:
     nom: str = CODE
-    types: tuple[str, ...] = types_textuels()
+    types: tuple[str, ...] = (*types_textuels(), TYPE_CSV)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
         reglages = _reglages(contexte.corpus)
         anomalies: list[Anomalie] = []
-        for partie in parties_texte(contexte):
-            mixtes = mots_mixtes(partie.texte, reglages)
+        for texte, emplacement, position in _textes(contexte):
+            mixtes = mots_mixtes(texte, reglages)
+            # un guillemet jamais ferme fait une seule cellule du reste d'un lot : dire
+            # que sa lecture s'est arretee au plafond de mots
+            if (
+                contexte.type_detecte == TYPE_CSV
+                and len(texte) > _MOTS_MAX
+                and sum(1 for _ in _MOT.finditer(texte)) > _MOTS_MAX
+            ):
+                contexte.tronque = True
             if len(mixtes) < reglages.minimum:
                 continue
             mesure: dict[str, Any] = {
+                **position,
                 "mots": len(mixtes),
                 "exemples": [
                     {"mot": mot, "scripts": scripts} for mot, scripts in mixtes[:_EXEMPLES_MAX]
@@ -109,7 +133,7 @@ class Homoglyphes:
                 Anomalie(
                     code=CODE,
                     gravite=contexte.corpus.gravite(CODE),
-                    emplacement=Emplacement(page=partie.page, partie=partie.nom),
+                    emplacement=emplacement,
                     extrait=contexte.extrait(" ".join(mot for mot, _ in mixtes)),
                     mesure=mesure,
                     explication=contexte.corpus.explication(CODE),

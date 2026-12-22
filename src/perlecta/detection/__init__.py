@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from perlecta.detection import (  # noqa: F401
     car_invisibles,
+    champ_instruction,
+    controle_terminal,
     docx_texte_masque,
     eml_contenu_masque,
     homoglyphes,

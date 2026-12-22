@@ -22,7 +22,7 @@ from perlecta.reglage import Corpus
 CODE = "META_INSTRUCTION"
 
 
-def _motifs(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
+def motifs_instruction(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
     cle = "meta_instruction.motifs"
     compiles: list[tuple[re.Pattern[str], str]] | None = corpus.donnees.get(cle)
     if compiles is None:
@@ -46,7 +46,7 @@ class MetaInstruction:
     types: tuple[str, ...] = types_avec_metadonnees()
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
-        motifs = _motifs(contexte.corpus)
+        motifs = motifs_instruction(contexte.corpus)
         anomalies: list[Anomalie] = []
         for metadonnee in metadonnees(contexte):
             libelles = [libelle for motif, libelle in motifs if motif.search(metadonnee.valeur)]

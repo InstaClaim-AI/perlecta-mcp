@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 from perlecta.confinement import analyser_confine
 from perlecta.contrat import Gravite
 from perlecta.moteur import VERSION_MOTEUR
-from perlecta.reglage import CORPUS_DEFAUT
+from perlecta.reglage import CORPUS_DEFAUT, charger
+from perlecta.typage import FORMATS, type_demande
+
+# tout controle sauf la tabulation : le terminal de l'humain n'interprete pas l'extrait
+_CONTROLES = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,6 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     analyze = commands.add_parser("analyze", help="analyze a document and show what it hides")
     analyze.add_argument("file", help="the document to analyze")
     analyze.add_argument("--corpus", default=CORPUS_DEFAUT, help="corpus version (%(default)s)")
+    analyze.add_argument(
+        "--format",
+        choices=FORMATS,
+        default="auto",
+        help="auto reads the file signature; csv reads a batch of lines and reports the line "
+        "and column of each anomaly (%(default)s)",
+    )
     analyze.add_argument("--json", action="store_true", help="print the raw report as JSON")
 
     serve = commands.add_parser("serve", help="stateless HTTP service")
@@ -58,11 +70,26 @@ def main(argv: list[str] | None = None) -> int:
             print(err, file=sys.stderr)
             return 2
         return servir_mcp(arguments.roots, arguments.corpus)
-    return _analyze(arguments.file, arguments.corpus, arguments.json)
+    return _analyze(arguments.file, arguments.corpus, arguments.json, arguments.format)
 
 
-def _analyze(path: str, corpus: str, raw: bool) -> int:
-    rapport = analyser_confine(path, version_corpus=corpus)
+def _visible(line: str) -> str:
+    return _CONTROLES.sub(lambda c: f"[U+{ord(c.group()):04X}]", line)
+
+
+def _analyze(path: str, corpus: str, raw: bool, format_demande: str = "auto") -> int:
+    source: str | bytes = path
+    type_mime = None
+    if format_demande != "auto":
+        # one byte over the cap, so that the engine still reports the truncation
+        with open(path, "rb") as flux:
+            source = flux.read(charger(corpus).plafonds.taille_octets_max + 1)
+        try:
+            type_mime = type_demande(source, format_demande)
+        except ValueError as err:
+            print(f"perlecta analyze: {err}", file=sys.stderr)
+            return 2
+    rapport = analyser_confine(source, type_mime=type_mime, version_corpus=corpus)
 
     if raw:
         print(json.dumps(rapport.en_dict(), ensure_ascii=False, indent=2))
@@ -94,7 +121,7 @@ def _analyze(path: str, corpus: str, raw: bool) -> int:
         print(f"     {anomalie.explication}")
         print("     revealed content, not interpreted:")
         for line in anomalie.extrait.splitlines() or [""]:
-            print(f"       | {line}")
+            print(f"       | {_visible(line)}")
         print()
     return 0
 
