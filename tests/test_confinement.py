@@ -6,6 +6,8 @@ parsing dans un sous-processus avec limites de ressources.
 
 from __future__ import annotations
 
+import pytest
+
 from perlecta import analyser, analyser_confine
 
 
@@ -25,3 +27,14 @@ def test_meme_resultat_que_l_analyse_directe(dossier_pieces) -> None:
 def test_piece_ordinaire_confinee(dossier_pieces) -> None:
     rapport = analyser_confine(dossier_pieces / "facture_ordinaire.pdf")
     assert rapport.anomalies == ()
+
+
+def test_un_document_au_dela_du_plafond_de_taille_est_declare_tronque(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le sous-processus ne recoit que les octets sous le plafond : le parent le dit."""
+    import perlecta.confinement as confinement
+
+    monkeypatch.setattr(confinement, "_lire", lambda source, _: (source[:10], len(source) > 10))
+    assert analyser_confine(b"x" * 10).tronque is False
+    assert analyser_confine(b"x" * 11).tronque is True
