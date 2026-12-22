@@ -77,14 +77,15 @@ Pour `CAR_INVISIBLES`, les caractères invisibles sont rendus visibles dans l'ex
 | `PDF_ACTION_AUTOMATIQUE` | majeure | PDF | implémenté | `type_action`, `declencheur` |
 | `PDF_LIEN_CLIQUABLE` | mineure | PDF | implémenté | `type_action`, `declencheur` |
 | `PDF_DIVERGENCE_RENDU` | majeure | PDF | implémenté, optionnel, extra `rendu` | `mots_couche_texte`, `mots_absents_du_rendu`, `taux`, `seuil`, `dpi`, `langues`, `tesseract` |
-| `CAR_INVISIBLES` | mineure | PDF, texte, courriel, Word | implémenté | `total`, `par_classe`, `points_de_code` |
+| `CAR_INVISIBLES` | mineure | PDF, texte, HTML, SVG, Markdown, courriel, Word | implémenté | `total`, `par_classe`, `points_de_code` |
 | `META_INSTRUCTION` | mineure | PDF, Word | implémenté | `champ`, `motifs` |
-| `HOMOGLYPHES` | mineure | PDF, texte, courriel, Word | implémenté | `mots`, `exemples` |
+| `HOMOGLYPHES` | mineure | PDF, texte, HTML, SVG, Markdown, courriel, Word | implémenté | `mots`, `exemples` |
 | `DOCX_TEXTE_MASQUE` | majeure | Word | implémenté | `procede` (`vanish`, `web_hidden`, `couleur_fond`, `taille`, `revision_supprimee`, `code_champ`, `commentaire`) et son détail |
 | `EML_CONTENU_MASQUE` | majeure | courriel | implémenté | `procede` (`display_none`, `visibility_hidden`, `attribut_hidden`, `opacite_nulle`, `taille_nulle`, `mso_hide`, `preentete`, `largeur_nulle`, `echelle_nulle`, `rognage`, `hors_ecran`, `retrait_negatif`, `couleur_fond`, `divergence_alternatives`) et son détail : `balise`, et pour un procédé mesuré `valeur` et `seuil` ; `blocs` et `mots` pour une consigne découpée en libellés courts |
-| `HTML_TEXTE_ACCESSIBILITE` | mineure | courriel | implémenté, une par partie | `blocs`, `mots` |
+| `HTML_CONTENU_MASQUE` | majeure | HTML, SVG, Markdown | implémenté | les procédés d'`EML_CONTENU_MASQUE` sauf `divergence_alternatives`, plus `svg_non_affiche`, avec le même détail |
+| `HTML_TEXTE_ACCESSIBILITE` | mineure | courriel, HTML, SVG, Markdown | implémenté, une par partie | `blocs`, `mots` |
 
-Types détectés par signature : `application/pdf`, `text/plain`, `message/rfc822`, `application/zip` (un document Word est une archive ; une archive sans `word/document.xml` est écartée avec ce motif).
+Types détectés par signature : `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, `application/zip` (un document Word est une archive ; une archive sans `word/document.xml` est écartée avec ce motif). Markdown n'a pas de signature : un texte UTF-8 est lu comme du Markdown s'il porte un titre, un bloc de code, un lien ou une balise HTML. Avant l'ajout de ces trois types, ces fichiers étaient rapportés en `text/plain` : un intégrateur qui filtre sur cette valeur doit les ajouter.
 
 Les détecteurs PDF se répartissent les segments par ordre de précédence — rendu invisible, calque, hors page, taille, couleur, occultation — et un même segment n'est signalé que par un seul d'entre eux. `PDF_DIVERGENCE_RENDU` ne compare au rendu que le texte qu'aucun autre détecteur n'a retenu.
 
@@ -120,7 +121,9 @@ Un plafond atteint **tronque et rapporte**. Aucun plafond ne provoque d'exceptio
 - **Rendu.** `PDF_DIVERGENCE_RENDU` demande l'extra `rendu` et le programme `tesseract`. Sous `analyser_confine`, le sous-processus n'a ni le programme dans son chemin ni le droit d'écrire les fichiers temporaires de tesseract : le détecteur y est ignoré avec son motif. Il ne s'exécute que par `analyser()` dans un conteneur qui confine autrement.
 - **Formulaires et annotations.** Les flux d'apparence des champs de formulaire et des annotations ne sont pas analysés pour le texte masqué ; leurs actions le sont.
 - **Courriel.** Les pièces jointes d'un courriel ne sont pas analysées à leur tour ; l'intégrateur les soumet séparément.
-- **HTML et CSS.** Les feuilles de style internes sont lues pour les sélecteurs composés de balises, de classes et d'identifiants, reliés par la descendance ou la filiation. Les sélecteurs d'attribut, de pseudo-classe ou d'adjacence, les règles imbriquées, `calc()` et `var()` ne sont pas évalués ; une feuille externe n'est jamais chargée. Les conditions `@media` se jugent pour un écran de bureau clair : un contenu caché seulement sur téléphone ou à l'impression n'est pas signalé. Un élément qu'un script révélerait est signalé, puisque aucun script n'est exécuté. Le contenu d'un `<template>` n'est pas signalé comme masqué.
+- **HTML et CSS.** Les feuilles de style internes sont lues pour les sélecteurs composés de balises, de classes et d'identifiants, reliés par la descendance ou la filiation. Les sélecteurs d'attribut, de pseudo-classe ou d'adjacence, les règles imbriquées, `calc()` et `var()` ne sont pas évalués ; une feuille externe n'est jamais chargée. Les conditions `@media` se jugent pour un écran de bureau clair : un contenu caché seulement sur téléphone ou à l'impression n'est pas signalé. Un élément qu'un script révélerait est signalé, puisque aucun script n'est exécuté. Le contenu de `<template>`, de `<noscript>`, de `<dialog>` et des éléments de repli comme `<canvas>` n'est pas signalé comme masqué.
+- **SVG.** Un texte est comparé à la page et à la couleur des formes peintes avant lui, où qu'elles soient ; un dégradé, un motif ou une image rend le fond inconnu. La position se juge sur le début du texte. Les entités XML ne sont jamais résolues : un style porté par une entité met `tronque` à vrai.
+- **Markdown.** Le code, en bloc ou en ligne, est montré au lecteur : le HTML qu'il contient n'est pas analysé. Certains moteurs de rendu retirent les styles et afficheraient un texte signalé ici.
 - **Word.** Les révisions insérées non acceptées sont affichées par Word et ne sont pas signalées ; seules les suppressions le sont. Les cadres hors zone imprimable ne sont pas analysés.
 - **Hors périmètre.** XLSX, images, et la stéganographie à tout format.
 

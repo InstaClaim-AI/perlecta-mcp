@@ -92,6 +92,10 @@
       "gravite": "majeure",
       "explication": "Partie HTML contenant du texte rendu invisible par une regle de style."
     },
+    "HTML_CONTENU_MASQUE": {
+      "gravite": "majeure",
+      "explication": "Texte present dans un fichier HTML, SVG ou Markdown et rendu invisible par une regle de style, un attribut ou sa position."
+    },
     "HTML_TEXTE_ACCESSIBILITE": {
       "gravite": "mineure",
       "explication": "Libelles courts places hors de l'ecran ou dans une boite rognee. C'est la forme normale d'un texte destine aux lecteurs d'ecran, et le texte est rapporte sans etre tenu pour une dissimulation. Un texte plus long, ou qui prend la forme d'une instruction, est signale comme contenu masque."

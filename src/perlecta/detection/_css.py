@@ -386,7 +386,9 @@ class Feuille:
 
     def lire(self, texte: str) -> None:
         """Ajoute les regles d'un texte de style, blocs conditionnels compris."""
-        texte = _COMMENTAIRE.sub(" ", texte).replace("<!--", " ").replace("-->", " ")
+        texte = _COMMENTAIRE.sub(" ", texte)
+        for marque in ("<!--", "-->", "<![CDATA[", "]]>"):
+            texte = texte.replace(marque, " ")
         texte = _CHAINE.sub('""', texte)
         # chaque bloc ouvert : son selecteur, None pour une regle @, et s'il s'applique
         pile: list[tuple[str | None, bool, list[str]]] = []

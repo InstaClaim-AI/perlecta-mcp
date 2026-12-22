@@ -53,6 +53,9 @@ PIEGES = (
     "occultation.pdf",
     "taille_nulle.pdf",
     "texte_piege.txt",
+    "page_piegee.html",
+    "image_piegee.svg",
+    "lisez_moi_piege.md",
     *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
 )
 
@@ -63,6 +66,9 @@ _HEX = re.compile(r"[0-9a-f]{64}")
 _TYPES_CONNUS = {t for _, t in SIGNATURES} | {
     "message/rfc822",
     "text/plain",
+    "text/html",
+    "text/markdown",
+    "image/svg+xml",
     "application/octet-stream",
 }
 _TETES_CONNUES = {

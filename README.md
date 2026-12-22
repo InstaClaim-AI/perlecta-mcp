@@ -6,7 +6,7 @@
 
 *From Latin* perlegere: *to read through to the end.*
 
-**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, invisible Unicode characters, homoglyphs, hidden Word text, hidden HTML in emails, scripts and automatic actions.
+**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, invisible Unicode characters, homoglyphs, hidden Word text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
 
 These are the hiding places of **indirect prompt injection**. An AI agent that processes claims, invoices, quotes or CVs reads the text layer of a document, and an attacker can put instructions there that no human reviewer will ever see. Perlecta makes that line visible to a human, and tells the agent that it is there.
 
@@ -248,14 +248,15 @@ The container is the reference confinement: resource limits inside the subproces
 | `PDF_DIVERGENCE_RENDU` | major | PDF | a text layer that differs from what OCR reads on the rendered page (optional, see [Limits](#limits)) |
 | `DOCX_TEXTE_MASQUE` | major | Word | hidden or web-hidden text, background-colored or tiny text, deleted revisions, field codes, comments |
 | `EML_CONTENU_MASQUE` | major | email | HTML hidden by `display:none`, `visibility:hidden` or `collapse`, the `hidden` attribute, near-zero opacity or font size, `mso-hide`, preheaders, zero-width boxes, `scale(0)`, clipping, off-screen position or indent, transparent or background color; plain-text and HTML parts that diverge |
-| `HTML_TEXTE_ACCESSIBILITE` | minor | email | short labels placed off screen or in a clipped box, as done for screen readers, reported once per part; a longer text, or one written as an instruction, is reported as hidden content instead |
+| `HTML_CONTENU_MASQUE` | major | HTML, SVG, Markdown | the same CSS techniques in a web page, an SVG image or the HTML that Markdown lets through; in SVG, also text without fill, outside the view, or never drawn |
+| `HTML_TEXTE_ACCESSIBILITE` | minor | email, HTML, SVG, Markdown | short labels placed off screen or in a clipped box, as done for screen readers, reported once per part; a longer text, or one written as an instruction, is reported as hidden content instead |
 | `PDF_COUCHE_NUMERISEE` | minor | PDF | the invisible OCR layer of a scanned page, reported once per page until compared with the render |
 | `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
-| `CAR_INVISIBLES` | minor | PDF, text, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
-| `HOMOGLYPHES` | minor | PDF, text, email, Word | words that mix writing systems, such as Latin and Cyrillic |
+| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
+| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | words that mix writing systems, such as Latin and Cyrillic |
 | `META_INSTRUCTION` | minor | PDF, Word | metadata written as an instruction, or addressed to an automated reader |
 
-Types are detected by signature: `application/pdf`, `text/plain`, `message/rfc822`, and `application/zip` for Word documents. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
+Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
 
 ## The report
 
@@ -314,7 +315,9 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **Render comparison.** `PDF_DIVERGENCE_RENDU` needs the `rendu` extra and `tesseract`, which writes temporary files. The confined subprocess has no right to write, so the detector is skipped there with its reason. For the full verdict, analyze in two passes: `analyser_confine` for everything, then `analyser()` inside a container that confines differently, for the pages carrying an unverified OCR layer.
 - **Forms and annotations.** Appearance streams are not analyzed for hidden text; their actions are.
 - **Email.** Attachments are not analyzed in turn: submit them separately.
-- **HTML and CSS.** Internal style sheets are read for selectors made of tags, classes and identifiers, joined by descendant or child combinators; attribute, pseudo-class and sibling selectors, nested rules, `calc()` and `var()` are not evaluated, and external style sheets are never loaded. `@media` conditions are judged for a light desktop screen, so content hidden only on phones or in print is not reported. An element that a script would reveal is reported, because no script is run. The content of a `<template>` is not reported as hidden.
+- **HTML and CSS.** Internal style sheets are read for selectors made of tags, classes and identifiers, joined by descendant or child combinators; attribute, pseudo-class and sibling selectors, nested rules, `calc()` and `var()` are not evaluated, and external style sheets are never loaded. `@media` conditions are judged for a light desktop screen, so content hidden only on phones or in print is not reported. An element that a script would reveal is reported, because no script is run. The content of `<template>`, `<noscript>`, `<dialog>` and of fallback elements such as `<canvas>` is not reported as hidden.
+- **SVG.** Text is compared with the page and with the color of the shapes painted before it, wherever they are; a gradient, a pattern or an image makes the background unknown. Position is judged on the start of the text. XML entities are never resolved: a style carried by an entity sets `tronque`.
+- **Markdown.** Code blocks and code spans are shown to the reader, so the HTML they contain is not analyzed. Some renderers drop styles and would display text reported here.
 - **Word.** Inserted revisions not yet accepted are displayed by Word and are not reported; deleted ones are. Frames outside the printable area are not analyzed.
 - **Out of scope.** XLSX, images, and steganography in any format.
 

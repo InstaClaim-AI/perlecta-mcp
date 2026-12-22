@@ -33,6 +33,16 @@ from perlecta.detection._css import (
     media_active,
 )
 from perlecta.detection._pdf import BLANC, Couleur, distance
+from perlecta.detection._svg import (
+    ATTRIBUTS_STYLE,
+    DESCRIPTIONS,
+    FORMES,
+    HORS_RENDU,
+    PORTE_TEXTE,
+    SURFACES,
+    Repere,
+    repere_racine,
+)
 from perlecta.reglage import Corpus
 
 __all__ = ["BlocMasque", "SeuilsHtml", "blocs_masques", "couleur_css", "lire_html"]
@@ -47,6 +57,23 @@ _EN_BLOC = {
     "address", "article", "blockquote", "br", "dd", "div", "dt", "h1", "h2", "h3", "h4",
     "h5", "h6", "hr", "li", "p", "section", "table", "td", "th", "tr",
 }  # fmt: skip
+# Un element dont la fin est facultative : ce qui le ferme, ce qui arrete la recherche.
+_FERME_P = {
+    "address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figure",
+    "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "menu", "nav",
+    "ol", "p", "pre", "section", "table", "ul",
+}  # fmt: skip
+_LIMITES = {"table", "td", "th", "caption", "button", "object", "svg", "foreignobject", "html"}
+_FIN_IMPLICITE: tuple[tuple[set[str], set[str], set[str]], ...] = (
+    (_FERME_P, {"p"}, _LIMITES),
+    ({"li"}, {"li"}, _LIMITES | {"ul", "ol", "menu"}),
+    ({"dt", "dd"}, {"dt", "dd"}, _LIMITES | {"dl"}),
+    ({"option", "optgroup"}, {"option"}, _LIMITES | {"select", "datalist"}),
+    ({"td", "th", "tr", "tbody", "tfoot", "thead"}, {"td", "th"}, {"table", "tr", "svg"}),
+    ({"tr", "tbody", "tfoot", "thead"}, {"tr"}, {"table", "svg"}),
+)
+_REFERENCE = re.compile(r"url\(\s*[\"']?#([^)\"'\s]{1,200})")
+_ENTITE = re.compile(r"&[\w.-]+;")
 _NOEUDS_MAX = 200_000
 # Pas de recherche parmi les ancetres, pour tout le document : un selecteur
 # descendant sur un document tres imbrique coute sinon un temps quadratique.
@@ -135,6 +162,12 @@ class _Noeud:
     couleur: CouleurAlpha | None = None
     fond: Couleur = BLANC
     texte_en_fond: bool = False
+    # position dans une image SVG, None hors d'une image
+    svg: Repere | None = None
+    svg_texte: bool = False
+    trait: bool = False
+    description: bool = False
+    decoupe: bool = False
     constat: Constat | None = None
     bloc: int | None = None
 
@@ -289,15 +322,26 @@ def _melange(dessus: CouleurAlpha, dessous: Couleur) -> Couleur:
 # --- Parcours -----------------------------------------------------------------
 
 
+def _prolonge(parent: Constat, enfant: Constat) -> bool:
+    """Vrai si un texte cache dans un texte cache se rapporte sous le procede du parent."""
+    if parent.procede == "svg_non_affiche":
+        return enfant.procede == parent.procede
+    return parent.procede not in PROCEDES_ACCESSIBILITE or enfant.procede in PROCEDES_ACCESSIBILITE
+
+
 class _LecteurStyles(HTMLParser):
     """Premier passage : les feuilles de style internes, et rien d'autre."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.feuille = Feuille()
+        self.symboles_utilises = False
         self._morceaux: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.rpartition(":")[2]
+        if tag == "use":
+            self.symboles_utilises = True
         if tag == "style":
             self._morceaux = [] if media_active(dict(attrs).get("media")) else None
 
@@ -309,7 +353,7 @@ class _LecteurStyles(HTMLParser):
             self._morceaux.append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "style":
+        if tag.rpartition(":")[2] == "style":
             self.terminer()
 
     def terminer(self) -> None:
@@ -321,8 +365,18 @@ class _LecteurStyles(HTMLParser):
 class AnalyseurMasquage(HTMLParser):
     """Collecte les textes rendus invisibles par une regle de style ou un attribut."""
 
-    def __init__(self, seuils: SeuilsHtml, feuille: Feuille) -> None:
+    def __init__(
+        self,
+        seuils: SeuilsHtml,
+        feuille: Feuille,
+        symboles_utilises: bool,
+        references: frozenset[str],
+    ) -> None:
         super().__init__(convert_charrefs=True)
+        self.symboles_utilises = symboles_utilises
+        self.references = references
+        # couleurs des formes deja peintes dans l'image, None pour une couleur inconnue
+        self._peintes: set[Couleur | None] = set()
         self.seuils = seuils
         self.feuille = feuille
         self.pile: list[_Noeud] = []
@@ -360,19 +414,25 @@ class AnalyseurMasquage(HTMLParser):
         classes: frozenset[str],
         identifiant: str | None,
         en_ligne: str | None,
+        presentation: str = "",
     ) -> dict[str, str]:
         regles = [
             r for r in self.feuille.candidates(balise, classes, identifiant) if self._descend(r)
         ]
         regles.sort(key=lambda r: r.rang)
-        toutes = [d for r in regles for d in r.declarations]
+        toutes = declarations_css(presentation)
+        toutes += [d for r in regles for d in r.declarations]
         toutes += declarations_css(en_ligne or "")
         decl = {cle: valeur for cle, valeur, prioritaire in toutes if not prioritaire}
         decl.update({cle: valeur for cle, valeur, prioritaire in toutes if prioritaire})
         return decl
 
     def _ferme(
-        self, attributs: dict[str, str | None], decl: dict[str, str], em: float
+        self,
+        attributs: dict[str, str | None],
+        decl: dict[str, str],
+        em: float,
+        dans_svg: bool = False,
     ) -> Constat | None:
         """Ce qui cache l'element entier, sans qu'un descendant puisse le retablir."""
         if decl.get("display") == "none":
@@ -384,12 +444,14 @@ class AnalyseurMasquage(HTMLParser):
         boite = _boite(decl)
         if boite is not None and boite.procede not in PROCEDES_ACCESSIBILITE:
             return boite
-        echelle = _echelle(decl)
+        # dans une image, l'echelle se juge avec la vue et la taille du texte
+        echelle = None if dans_svg else _echelle(decl)
         if echelle is not None and echelle <= self.seuils.echelle:
             return Constat("echelle_nulle", echelle, self.seuils.echelle)
         if boite is not None or _rogne(decl):
             return Constat("rognage")
-        return _deplacement(decl, self.seuils, em)
+        # dans une image, une translation n'est qu'un changement de repere
+        return None if dans_svg else _deplacement(decl, self.seuils, em)
 
     def _constat(self, noeud: _Noeud) -> Constat | None:
         """Ce qui cache un texte ecrit directement dans ce noeud."""
@@ -400,6 +462,9 @@ class AnalyseurMasquage(HTMLParser):
             return Constat("visibility_hidden")
         if noeud.opacite <= self.seuils.opacite:
             return Constat("opacite_nulle", noeud.opacite, self.seuils.opacite)
+        if noeud.svg is not None:
+            constat = self._constat_svg(noeud, noeud.svg)
+            return constat if constat is not None else noeud.ferme
         if noeud.taille <= self.seuils.taille:
             return Constat("taille_nulle", noeud.taille, self.seuils.taille)
         if noeud.couleur is not None and not noeud.texte_en_fond:
@@ -411,6 +476,45 @@ class AnalyseurMasquage(HTMLParser):
         if noeud.retrait <= -self.seuils.hors_ecran:
             return Constat("retrait_negatif", noeud.retrait, -self.seuils.hors_ecran)
         return None
+
+    def _constat_svg(self, noeud: _Noeud, repere: Repere) -> Constat | None:
+        if not noeud.svg_texte:
+            return Constat("svg_non_affiche")
+        if noeud.decoupe:
+            return None
+        taille = repere.taille(noeud.taille)
+        if taille <= self.seuils.taille:
+            return Constat("taille_nulle", taille, self.seuils.taille)
+        if repere.hors_image:
+            return Constat("hors_ecran")
+        if noeud.couleur is not None and not noeud.trait:
+            if noeud.couleur[1] <= self.seuils.opacite:
+                return Constat("couleur_fond", noeud.couleur[1], self.seuils.opacite)
+            # le texte se confond avec la page et avec tout ce qui est peint dessous
+            ecarts = [
+                1.0 if fond is None else distance(_melange(noeud.couleur, fond), fond)
+                for fond in {noeud.fond, *self._peintes}
+            ]
+            if max(ecarts) <= self.seuils.couleur:
+                return Constat("couleur_fond", max(ecarts), self.seuils.couleur)
+        return None
+
+    @staticmethod
+    def _remplissage(decl: dict[str, str], parent: _Noeud) -> CouleurAlpha | None:
+        """Couleur de remplissage d'un element SVG, noire par defaut."""
+        valeur = decl.get("fill")
+        if valeur in {None, "inherit", "unset"}:
+            herite: CouleurAlpha | None = ((0.0, 0.0, 0.0), 1.0)
+            lue = parent.couleur if parent.svg is not None else herite
+        elif valeur in {"none", "transparent"}:
+            lue = (BLANC, 0.0)
+        else:
+            # un degrade ou un motif est une adresse : couleur inconnue
+            lue = None if "url(" in (valeur or "") else couleur_alpha_css(valeur)
+        opacite = _nombre(decl.get("fill-opacity", ""))
+        if lue is None or opacite is None:
+            return lue
+        return lue[0], lue[1] * min(1.0, max(0.0, opacite))
 
     @staticmethod
     def _couleur(
@@ -430,7 +534,15 @@ class AnalyseurMasquage(HTMLParser):
     def _noeud(self, balise: str, attributs: dict[str, str | None], parent: _Noeud) -> _Noeud:
         classes = frozenset((attributs.get("class") or "").split())
         identifiant = attributs.get("id")
-        decl = self._style_de(balise, classes, identifiant, attributs.get("style"))
+        dans_svg = balise == "svg" or (parent.svg is not None and balise != "foreignobject")
+        presentation = ""
+        if dans_svg:
+            presentation = ";".join(
+                f"{cle}:{attributs[cle]}" for cle in ATTRIBUTS_STYLE if attributs.get(cle)
+            )
+        decl = self._style_de(balise, classes, identifiant, attributs.get("style"), presentation)
+        if any(_ENTITE.search(attributs.get(cle) or "") for cle in ("style", *ATTRIBUTS_STYLE)):
+            self.tronque = True  # une entite XML n'est jamais resolue : le style est inconnu
         taille = _taille(decl.get("font-size"), parent.taille)
         fond = couleur_alpha_css(decl.get("background-color")) or couleur_alpha_css(
             attributs.get("bgcolor")
@@ -438,8 +550,26 @@ class AnalyseurMasquage(HTMLParser):
         visibilite = decl.get("visibility")
         opacite = _nombre(decl.get("opacity", ""))
         retrait = longueur(decl.get("text-indent"), taille, LARGEUR_ECRAN)
-        ferme = self._ferme(attributs, decl, taille)
-        if ferme is None or (
+        repere: Repere | None = None
+        if dans_svg:
+            if parent.svg is None:
+                self._peintes = set()
+                repere = repere_racine(attributs)
+            else:
+                repere = parent.svg.descendre(balise, attributs, decl.get("transform", ""))
+        trait = decl.get("stroke")
+        ferme = self._ferme(attributs, decl, taille, dans_svg)
+        if ferme is None and dans_svg and balise in HORS_RENDU and not self.symboles_utilises:
+            ferme = Constat("svg_non_affiche")
+        decoupe = dans_svg and parent.decoupe
+        if dans_svg and balise in SURFACES:
+            decoupe = identifiant in self.references
+            if not decoupe and ferme is None:
+                ferme = Constat("svg_non_affiche")
+        rendu = decoupe and parent.ferme == Constat("svg_non_affiche")
+        if rendu:
+            pass  # defini dans <defs>, dessine par la forme qui l'appelle
+        elif ferme is None or (
             parent.ferme is not None
             and (
                 parent.ferme.procede not in PROCEDES_ACCESSIBILITE
@@ -447,6 +577,12 @@ class AnalyseurMasquage(HTMLParser):
             )
         ):
             ferme = parent.ferme
+        if dans_svg:
+            couleur = self._remplissage(decl, parent)
+        else:
+            # la couleur de remplissage d'une image ne passe pas au HTML qu'elle contient
+            exterieur = parent if parent.svg is None else replace(parent, couleur=None)
+            couleur = self._couleur(balise, attributs, decl, exterieur)
         return _Noeud(
             balise=balise,
             classes=classes,
@@ -460,9 +596,17 @@ class AnalyseurMasquage(HTMLParser):
             ),
             taille=taille,
             retrait=parent.retrait if retrait is None else retrait,
-            couleur=self._couleur(balise, attributs, decl, parent),
+            couleur=couleur,
             fond=_melange(fond, parent.fond) if fond is not None else parent.fond,
             texte_en_fond=parent.texte_en_fond or decl.get("background-clip") == "text",
+            svg=repere,
+            decoupe=decoupe,
+            description=dans_svg and (parent.description or balise in DESCRIPTIONS),
+            svg_texte=dans_svg and (parent.svg_texte or balise in PORTE_TEXTE),
+            trait=(
+                dans_svg
+                and (parent.trait if trait is None else trait not in {"none", "transparent"})
+            ),
         )
 
     # -- parcours --
@@ -472,19 +616,26 @@ class AnalyseurMasquage(HTMLParser):
         if self._noeuds > _NOEUDS_MAX:
             self.tronque = True
             return
+        dans_svg = bool(self.pile) and self.pile[-1].svg is not None
+        if dans_svg or tag.endswith(":svg"):
+            tag = tag.rpartition(":")[2]
+        if dans_svg and tag in _EN_BLOC:
+            self._sortir_du_svg()
+        if not dans_svg:
+            self._fermer_implicites(tag)
         self._separer(tag)
         if tag in _VIDES:
             return
         attributs = {cle.lower(): valeur for cle, valeur in attrs}
         parent = self.pile[-1] if self.pile else _RACINE
         noeud = self._noeud(tag, attributs, parent)
-        constat = self._constat(noeud) if tag not in _SANS_TEXTE else None
+        if noeud.svg is not None and tag in FORMES and noeud.ferme is None:
+            self._peindre(tag, noeud)
+        sans_texte = tag in _SANS_TEXTE or noeud.description
+        constat = None if sans_texte else self._constat(noeud)
         bloc = None
         if constat is not None:
-            suite = parent.constat is not None and (
-                parent.constat.procede not in PROCEDES_ACCESSIBILITE
-                or constat.procede in PROCEDES_ACCESSIBILITE
-            )
+            suite = parent.constat is not None and _prolonge(parent.constat, constat)
             if suite:
                 constat, bloc = parent.constat, parent.bloc
             else:
@@ -497,7 +648,41 @@ class AnalyseurMasquage(HTMLParser):
         if tag not in _VIDES:
             self.handle_endtag(tag)
 
+    def _peindre(self, balise: str, noeud: _Noeud) -> None:
+        if balise == "image" or noeud.couleur is None:
+            self._peintes.add(None)
+        elif noeud.couleur[1] * noeud.opacite > self.seuils.opacite:
+            self._peintes.add(_melange((noeud.couleur[0], noeud.couleur[1]), noeud.fond))
+
+    def _sortir_du_svg(self) -> None:
+        """Un bloc HTML ecrit dans une image la ferme, comme dans un navigateur."""
+        while self.pile and self.pile[-1].svg is not None:
+            self.pile.pop()
+
+    def _fermer_implicites(self, balise: str) -> None:
+        for ouvrantes, fermees, limites in _FIN_IMPLICITE:
+            if balise not in ouvrantes:
+                continue
+            for index in range(len(self.pile) - 1, -1, -1):
+                self._pas += 1
+                if self._pas > _PAS_MAX:
+                    self.tronque = True
+                    return
+                nom = self.pile[index].balise
+                if nom in fermees:
+                    del self.pile[index:]
+                    break
+                if nom in limites:
+                    break
+
+    def unknown_decl(self, data: str) -> None:
+        # le texte d'une section CDATA est du texte dans une image SVG
+        if self.pile and self.pile[-1].svg is not None and data.startswith("CDATA["):
+            self.handle_data(data[len("CDATA[") :])
+
     def handle_endtag(self, tag: str) -> None:
+        if self.pile and self.pile[-1].svg is not None:
+            tag = tag.rpartition(":")[2]
         self._separer(tag)
         for index in range(len(self.pile) - 1, -1, -1):
             if self.pile[index].balise == tag:
@@ -524,7 +709,8 @@ def lire_html(html: str, seuils: SeuilsHtml) -> LectureHtml:
     except Exception:
         echec = True
     styles.terminer()
-    analyseur = AnalyseurMasquage(seuils, styles.feuille)
+    references = frozenset(_REFERENCE.findall(html))
+    analyseur = AnalyseurMasquage(seuils, styles.feuille, styles.symboles_utilises, references)
     try:
         analyseur.feed(html)
         analyseur.close()
