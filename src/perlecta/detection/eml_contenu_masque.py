@@ -3,9 +3,10 @@
 Deux familles. Dans les parties HTML, le texte rendu invisible par une regle
 de style ou un attribut : display:none, visibility:hidden, taille ou opacite
 presque nulle, couleur du fond, position hors de l'ecran, rognage, echelle
-nulle, texte de pre-en-tete. Entre les parties
-alternatives, la divergence : ce que dit la partie texte brut, que lit un
-automate, et que la partie HTML, que lit un humain, ne montre pas.
+nulle, texte de pre-en-tete. Entre les parties alternatives, la divergence : ce
+que dit la partie texte brut, que lit un automate, et que la partie HTML, que
+lit un humain, ne montre pas. Massive, elle est majeure ; limitee a un fait ou
+a une phrase, elle ressort sous EML_DIVERGENCE_PARTIES, mineure.
 
 Le HTML est analyse sans etre execute et sans resoudre aucune ressource.
 """
@@ -16,12 +17,14 @@ import re
 import unicodedata
 
 from perlecta.contrat import Anomalie
-from perlecta.detection._courriel import parties_courriel
+from perlecta.detection._courriel import alternatives_courriel, objet_courriel, parties_courriel
+from perlecta.detection._divergence import petits_ecarts
 from perlecta.detection._masquage import anomalie, anomalies_html
 from perlecta.detection._texte import texte_html
 from perlecta.detection.base import Contexte, inscrire
 
 CODE = "EML_CONTENU_MASQUE"
+CODE_ECART = "EML_DIVERGENCE_PARTIES"
 _MOT = re.compile(r"[^\W_]{4,}", re.UNICODE)
 
 
@@ -58,7 +61,24 @@ class EmlContenuMasque:
             divergence = self._divergence(contexte, "\n".join(bruts), "\n".join(htmls))
             if divergence is not None:
                 anomalies.append(divergence)
-        return anomalies
+                return anomalies
+        return anomalies + self._petits_ecarts(contexte)
+
+    @staticmethod
+    def _petits_ecarts(contexte: Contexte) -> list[Anomalie]:
+        """Un fait ou une phrase propres au texte brut, une anomalie par nature d'ecart."""
+        objet = objet_courriel(contexte)
+        return [
+            anomalie(
+                contexte,
+                CODE_ECART,
+                "parties alternatives",
+                "\n".join(ecart.textes),
+                {"nature": ecart.nature, "ecarts": len(ecart.textes)},
+            )
+            for alternative in alternatives_courriel(contexte)
+            for ecart in petits_ecarts(alternative.brut, alternative.html, objet, contexte.corpus)
+        ]
 
     def _divergence(self, contexte: Contexte, brut: str, html: str) -> Anomalie | None:
         corpus = contexte.corpus

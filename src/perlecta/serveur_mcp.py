@@ -39,6 +39,7 @@ from typing import Any
 from perlecta.confinement import analyser_confine
 from perlecta.contrat import Anomalie, Rapport, Synthese
 from perlecta.detection import registre
+from perlecta.detection._divergence import NATURES_ECART
 from perlecta.detection.html_consigne_balisage import SUPPORTS
 from perlecta.detection.pdf_action import _DECLENCHEURS, TYPES_ACTION
 from perlecta.moteur import VERSION_MOTEUR
@@ -418,6 +419,7 @@ _REGLES: dict[str, Regle] = {
             "total",
             "mots",
             "blocs",
+            "ecarts",
             "valeur",
             "mots_texte_brut",
             "mots_absents_du_html",
@@ -431,6 +433,8 @@ _REGLES: dict[str, Regle] = {
     "verifiee_par_le_rendu": _BOOLEEN,
     "decodage": _scalaire(_dans(_DECODAGES)),
     "procede": _scalaire(_dans(_PROCEDES)),
+    # la valeur qui differe est du texte cache : seuls sa nature et le compte sortent
+    "nature": _scalaire(_dans(NATURES_ECART)),
     "support": _scalaire(_dans(SUPPORTS)),
     "boite": _scalaire(_dans(_BOITES)),
     "couvert_par": _scalaire(_dans(_COUVERTURES)),

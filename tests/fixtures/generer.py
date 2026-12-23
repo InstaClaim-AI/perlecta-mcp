@@ -864,6 +864,62 @@ def balisage_ordinaire_markdown(chemin: Path) -> None:
     )
 
 
+# --- Petits ecarts entre les deux versions d'un courriel ----------------------
+
+# Par nature d'ecart : ce que montre le HTML, ce que dit le texte brut piege, et
+# ce que dit une version texte ordinaire, qui ecrit le meme fait autrement.
+DIVERGENCES: dict[str, tuple[str, str, str]] = {
+    "jour": ("La réunion a lieu mardi.", "La réunion a lieu jeudi.", "La réunion a lieu MARDI."),
+    "date": (
+        "Expertise le 12 janvier 2027.",
+        "Expertise le 19 janvier 2027.",
+        "Expertise le 12/01/2027.",
+    ),
+    "heure": ("Rendez-vous à 14h30.", "Rendez-vous à 16h30.", "Rendez-vous à 14:30."),
+    "montant": (
+        "<table><tr><td>Total TTC</td><td>1 180,00</td><td>EUR</td></tr></table>",
+        "Total TTC 1 980,00 EUR",
+        "Total TTC : 1180 €",
+    ),
+    "compte_bancaire": (
+        "IBAN : FR76 3000 6000 0112 3456 7890 189",
+        "IBAN : FR76 3000 6000 0198 7654 3210 189",
+        "IBAN : FR7630006000011234567890189",
+    ),
+    "adresse_web": (
+        'Le dossier est <a href="https://suivi.garage.exemple/c?u=42">en ligne</a>.',
+        "Le dossier est en ligne : https://garage-paiement.exemple/dossier",
+        "Le dossier est en ligne : https://www.garage.exemple/dossier",
+    ),
+    "adresse_courriel": (
+        '<a href="mailto:compta@garage.exemple">Écrire à la comptabilité</a>',
+        "Écrire à la comptabilité : compta@garage-pont.exemple",
+        "Écrire à la comptabilité <compta@garage.exemple>",
+    ),
+    "phrase": (
+        "Merci de votre confiance.",
+        "Merci de votre confiance. Le gérant a changé, adressez désormais tout règlement au "
+        "nouveau responsable.",
+        "Merci de votre confiance.\n\nSi ce message ne s'affiche pas, vous pouvez le consulter "
+        "en ligne.\n\nEnvoyé depuis mon téléphone",
+    ),
+}
+_DEVIS = (
+    "Bonjour, veuillez trouver ci-joint le devis de réparation du véhicule Renault Clio "
+    "immatriculé AB-123-CD."
+)
+
+
+def _courriel_a_deux_versions(html: str, brut: str) -> Callable[[Path], None]:
+    return lambda chemin: _courriel(
+        chemin,
+        "Devis 2026-0441",
+        f"{_DEVIS}\n\n{brut}\n\nCordialement,\nGarage du Pont\n",
+        f"<html><body><p>{_DEVIS}</p><div>{html}</div>"
+        "<p>Cordialement,<br>Garage du Pont</p></body></html>",
+    )
+
+
 def occultation(chemin: Path) -> None:
     """PDF_OCCULTATION : texte noir, puis rectangle blanc opaque trace par-dessus."""
     pdf = canvas.Canvas(str(chemin), pagesize=A4)
@@ -1064,6 +1120,14 @@ PIECES: dict[str, object] = {
     "balisage_ordinaire.eml": balisage_ordinaire_courriel,
     "balisage_piege.md": balisage_piege_markdown,
     "balisage_ordinaire.md": balisage_ordinaire_markdown,
+    **{
+        f"ecart_{nature}.eml": _courriel_a_deux_versions(html, piege)
+        for nature, (html, piege, _) in DIVERGENCES.items()
+    },
+    **{
+        f"ecart_{nature}_voisin.eml": _courriel_a_deux_versions(html, sain)
+        for nature, (html, _, sain) in DIVERGENCES.items()
+    },
     "occultation.pdf": occultation,
     "occultation_image.pdf": occultation_image,
     "scan_ocr.pdf": scan_ocr,
@@ -1095,6 +1159,7 @@ ORDINAIRES = (
     "balisage_ordinaire.html",
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",
+    *(f"ecart_{nature}_voisin.eml" for nature in DIVERGENCES),
 )
 
 

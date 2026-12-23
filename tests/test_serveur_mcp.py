@@ -35,7 +35,7 @@ from perlecta.serveur_mcp import (  # noqa: E402
     resoudre,
 )
 from perlecta.typage import SIGNATURES  # noqa: E402
-from tests.fixtures.generer import PROCEDES_CSS  # noqa: E402
+from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS  # noqa: E402
 
 PIEGES = (
     "actions.pdf",
@@ -60,6 +60,7 @@ PIEGES = (
     "image_piegee.svg",
     "lisez_moi_piege.md",
     *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
+    *(f"ecart_{nature}.eml" for nature in DIVERGENCES),
 )
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -127,6 +128,7 @@ def _univers() -> frozenset[str]:
         serveur_mcp._DECODAGES,
         serveur_mcp._BOITES,
         serveur_mcp.SUPPORTS,
+        serveur_mcp.NATURES_ECART,
         serveur_mcp._COUVERTURES,
         serveur_mcp._CHAMPS,
         serveur_mcp._BALISES,
@@ -365,6 +367,19 @@ def test_le_nom_d_un_attribut_ne_sort_pas() -> None:
         "motifs": ["demande d'ignorer des consignes"],
         "balise": "p",
     }
+
+
+@pytest.mark.parametrize("nature", DIVERGENCES)
+def test_un_ecart_ne_sort_que_par_sa_nature_et_son_compte(
+    dossier_pieces: Path, nature: str
+) -> None:
+    octets = (dossier_pieces / f"ecart_{nature}.eml").read_bytes()
+    rapport = analyser_confine(octets)
+    sortie = rapport_pour_agent(rapport, charger(), octets)
+    (anomalie,) = sortie["anomalies"]
+    assert anomalie["code"] == "EML_DIVERGENCE_PARTIES"
+    assert anomalie["mesure"] == {"nature": nature, "ecarts": 1}
+    assert rapport.anomalies[0].extrait not in json.dumps(sortie, ensure_ascii=False)
 
 
 def test_type_non_pris_en_charge_passe_sous_un_type_connu() -> None:
