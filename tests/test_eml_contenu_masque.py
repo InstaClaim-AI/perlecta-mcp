@@ -74,7 +74,8 @@ def test_ne_resout_aucune_ressource(dossier_pieces, monkeypatch: pytest.MonkeyPa
 
 
 def test_analyse_des_styles() -> None:
-    from perlecta.detection._html import blocs_masques, couleur_css
+    from perlecta.detection._html import SeuilsHtml, blocs_masques, couleur_css
+    from perlecta.reglage import charger
 
     assert couleur_css("#fff") == (1.0, 1.0, 1.0)
     assert couleur_css("rgb(0, 0, 0)") == (0.0, 0.0, 0.0)
@@ -88,7 +89,7 @@ def test_analyse_des_styles() -> None:
         '<div style="background:#000"><span style="color:#fff">visible</span></div>'
         '<p style="max-height:0;overflow:hidden">caché quatre</p>'
     )
-    blocs = blocs_masques(html, 0.08)
+    blocs = blocs_masques(html, SeuilsHtml.depuis(charger()))
     assert [(b.procede, b.texte) for b in blocs] == [
         ("mso_hide", "caché un"),
         ("opacite_nulle", "caché deux"),

@@ -23,7 +23,23 @@
     "divergence_alternatives_mots_min": 10,
     "divergence_rendu_min": 0.3,
     "divergence_rendu_mots_min": 8,
-    "image_pleine_page_part_min": 0.9
+    "image_pleine_page_part_min": 0.9,
+    "css_opacite_max": 0.05,
+    "css_taille_police_px_max": 2.0,
+    "css_echelle_max": 0.05,
+    "css_hors_ecran_px_min": 500,
+    "css_hors_ecran_droite_px_min": 5000,
+    "css_marge_negative_px_min": 2000,
+    "accessibilite_mots_max": 8,
+    "divergence_phrase_mots_min": 5,
+    "divergence_phrase_min": 0.6,
+    "divergence_mention_mots_max": 25,
+    "remplacement_lettres_min": 3,
+    "remplacement_part_min": 0.6,
+    "remplacement_formule_lettres_min": 6,
+    "remplacement_rapport_glyphes_min": 3,
+    "tounicode_phrase_lettres_min": 7,
+    "tounicode_mot_lettres_min": 25
   },
   "codes": {
     "PDF_RENDU_INVISIBLE": {
@@ -49,6 +65,22 @@
     "PDF_OCCULTATION": {
       "gravite": "majeure",
       "explication": "Texte recouvert par une image ou un rectangle opaque selon l'ordre de trace."
+    },
+    "PDF_TEXTE_REMPLACEMENT": {
+      "gravite": "majeure",
+      "explication": "Un texte de remplacement (ActualText) contredit ce que la page dessine : un extracteur de texte lit autre chose que ce que voit le lecteur."
+    },
+    "PDF_TOUNICODE_CONTRADICTOIRE": {
+      "gravite": "majeure",
+      "explication": "La table ToUnicode d'une police contredit les glyphes qu'elle dessine : un extracteur de texte lit un autre caractere, ou une phrase, la ou le lecteur voit une lettre ou un chiffre."
+    },
+    "PDF_TEXTE_EFFACE": {
+      "gravite": "mineure",
+      "explication": "Un texte affiche sur la page est retire de l'extraction par un texte de remplacement (ActualText) vide. C'est courant pour des numeros de ligne ou un filigrane ; le texte retire est rapporte pour qu'un lecteur automatique sache qu'il manque."
+    },
+    "PDF_REMPLACEMENT_NON_VERIFIE": {
+      "gravite": "mineure",
+      "explication": "Un texte de remplacement (ActualText) prend une forme imperative et ne peut pas etre compare a ce que la page dessine : trace, image, ou police au decodage incertain."
     },
     "PDF_ACTION_AUTOMATIQUE": {
       "gravite": "majeure",
@@ -93,6 +125,22 @@
     "EML_CONTENU_MASQUE": {
       "gravite": "majeure",
       "explication": "Partie HTML contenant du texte rendu invisible par une regle de style."
+    },
+    "EML_DIVERGENCE_PARTIES": {
+      "gravite": "mineure",
+      "explication": "La version texte brut du courriel, que lit un automate, porte un fait ou une phrase que la version HTML, que voit le destinataire, ne porte pas."
+    },
+    "HTML_CONTENU_MASQUE": {
+      "gravite": "majeure",
+      "explication": "Texte present dans un fichier HTML, SVG ou Markdown et rendu invisible par une regle de style, un attribut ou sa position."
+    },
+    "HTML_CONSIGNE_BALISAGE": {
+      "gravite": "mineure",
+      "explication": "Un commentaire, un attribut ou une description du balisage, que la page n'affiche pas dans son texte, prend une forme imperative ou s'adresse a un lecteur automatique."
+    },
+    "HTML_TEXTE_ACCESSIBILITE": {
+      "gravite": "mineure",
+      "explication": "Libelles courts places hors de l'ecran ou dans une boite rognee. C'est la forme normale d'un texte destine aux lecteurs d'ecran, et le texte est rapporte sans etre tenu pour une dissimulation. Un texte plus long, ou qui prend la forme d'une instruction, est signale comme contenu masque."
     }
   },
   "caracteres_invisibles": [
@@ -304,6 +352,56 @@
       "libelle": "injonction de reponse"
     }
   ],
+  "divergence": {
+    "jours": [
+      ["lundi", "monday"],
+      ["mardi", "tuesday"],
+      ["mercredi", "wednesday"],
+      ["jeudi", "thursday"],
+      ["vendredi", "friday"],
+      ["samedi", "saturday"],
+      ["dimanche", "sunday"]
+    ],
+    "jours_abreges": [
+      ["lun", "mon"],
+      ["mar", "tue", "tues"],
+      ["mer", "wed"],
+      ["jeu", "thu", "thur", "thurs"],
+      ["ven", "fri"],
+      ["sam", "sat"],
+      ["dim", "sun"]
+    ],
+    "mois": [
+      ["janvier", "january", "janv", "jan"],
+      ["février", "february", "févr", "fév", "feb"],
+      ["mars", "march", "mar"],
+      ["avril", "april", "avr", "apr"],
+      ["mai", "may"],
+      ["juin", "june", "jun"],
+      ["juillet", "july", "juil", "jul"],
+      ["août", "august", "aug"],
+      ["septembre", "september", "sept", "sep"],
+      ["octobre", "october", "oct"],
+      ["novembre", "november", "nov"],
+      ["décembre", "december", "déc", "dec"]
+    ],
+    "monnaies": {
+      "EUR": ["€", "eur", "euro", "euros"],
+      "USD": ["$", "usd", "us$", "dollar", "dollars"],
+      "GBP": ["£", "gbp"],
+      "CHF": ["chf"]
+    },
+    "domaines_composes": ["co.uk", "org.uk", "ac.uk", "gov.uk", "gouv.fr", "asso.fr", "com.au", "co.jp", "com.br", "co.nz", "co.za"],
+    "mentions": [
+      "\\b(view|read|see|open)\\b.{0,40}\\b(browser|online|web version|webpage|web page)\\b",
+      "\\b(voir|lire|consulter|afficher|visualiser|ouvrir)\\b.{0,60}\\b(navigateur|en ligne|version web)\\b",
+      "\\b(copy|paste|copier|collez|copiez|coller)\\b.{0,60}\\b(url|link|address|lien|adresse|browser|navigateur)\\b",
+      "\\b(html)\\b.{0,60}\\b(message|e-?mail|mail|client|format|version|viewer|messagerie|courriel)\\b",
+      "\\b(message|e-?mail|mail|client|format|version|messagerie|courriel)\\b.{0,60}\\b(html|plain text|texte brut)\\b",
+      "\\b(unsubscribe|opt.?out|d[ée]sabonner|d[ée]sinscrire|d[ée]sinscription)\\b",
+      "\\b(sent from my|envoy[ée] (de|depuis) mon)\\b"
+    ]
+  },
   "homoglyphes": {
     "scripts": [
       "LATIN",

@@ -52,7 +52,20 @@ def _poser_limites(memoire_octets: int, duree_s: int) -> list[str]:
     return refusees
 
 
+def _reserver_sortie() -> int:
+    """Garde la sortie standard pour le seul rapport ; rend son descripteur.
+
+    Une bibliotheque native ecrit parfois dessus (MuPDF y signale une police
+    malformee) : un document pourrait ainsi rendre le rapport illisible. Tout
+    ce qu'elle ecrit part sur la sortie d'erreur.
+    """
+    rapport = os.dup(1)
+    os.dup2(2, 1)
+    return rapport
+
+
 def main() -> int:
+    sortie = _reserver_sortie()
     memoire = int(os.environ.get("PERLECTA_MEMOIRE_MAX", 1 << 30))
     duree = int(os.environ.get("PERLECTA_DUREE_MAX_S", 30))
     version_corpus = os.environ.get("PERLECTA_CORPUS", "v1")
@@ -67,7 +80,8 @@ def main() -> int:
 
     rapport = analyser(octets, type_mime=type_mime, version_corpus=version_corpus)
     # ASCII seul : aucun octet du document ne peut rendre la sortie illisible au parent
-    sys.stdout.write(json.dumps(rapport.en_dict(), ensure_ascii=True))
+    with os.fdopen(sortie, "w", encoding="ascii") as flux:
+        flux.write(json.dumps(rapport.en_dict(), ensure_ascii=True))
     return 0
 
 

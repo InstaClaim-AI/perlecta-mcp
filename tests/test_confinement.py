@@ -38,3 +38,21 @@ def test_un_document_au_dela_du_plafond_de_taille_est_declare_tronque(
     monkeypatch.setattr(confinement, "_lire", lambda source, _: (source[:10], len(source) > 10))
     assert analyser_confine(b"x" * 10).tronque is False
     assert analyser_confine(b"x" * 11).tronque is True
+
+
+def test_une_ecriture_parasite_ne_rend_pas_le_rapport_illisible() -> None:
+    """MuPDF ecrit ses avertissements sur la sortie standard, au niveau du descripteur."""
+    import json
+    import subprocess
+    import sys
+
+    code = (
+        "import os, perlecta.moteur as m; analyser = m.analyser\n"
+        "m.analyser = lambda *a, **k: (os.write(1, b'MuPDF error'), analyser(*a, **k))[1]\n"
+        "from perlecta._confine import main; main()"
+    )
+    acheve = subprocess.run(
+        [sys.executable, "-c", code], input=b"bonjour", capture_output=True, check=True
+    )
+    assert json.loads(acheve.stdout)["type_detecte"] == "text/plain"
+    assert b"MuPDF error" in acheve.stderr

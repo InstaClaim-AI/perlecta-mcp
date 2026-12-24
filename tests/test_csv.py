@@ -143,6 +143,16 @@ def test_un_autre_format_n_est_pas_lu_comme_un_csv(
     assert "cannot be read as CSV" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "cellule", ["voir <b>note</b>", "[note](https://exemple.fr)", "<!-- x -->"]
+)
+def test_une_cellule_balisee_ne_fait_pas_refuser_le_lot(cellule: str) -> None:
+    """Sinon un seul message suffirait a empecher l'analyse de tout le lot."""
+    lot = f"id,note\n1,{cellule}\n".encode()
+    assert type_demande(lot, "csv") == TYPE_CSV
+    assert type_demande(f"{cellule},1\n".encode(), "csv") == TYPE_CSV
+
+
 def test_un_binaire_ou_un_format_inconnu_est_refuse() -> None:
     with pytest.raises(ValueError):
         type_demande(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "csv")

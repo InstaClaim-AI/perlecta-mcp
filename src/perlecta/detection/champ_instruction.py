@@ -14,8 +14,8 @@ from typing import Any
 
 from perlecta.contrat import Anomalie
 from perlecta.detection._csv import cellules
+from perlecta.detection._instructions import motifs_instruction
 from perlecta.detection.base import Contexte, inscrire
-from perlecta.detection.meta_instruction import motifs_instruction
 from perlecta.typage import TYPE_CSV
 
 CODE = "CHAMP_INSTRUCTION"

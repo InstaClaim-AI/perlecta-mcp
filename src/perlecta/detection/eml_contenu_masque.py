@@ -1,30 +1,31 @@
 """EML_CONTENU_MASQUE : contenu d'un courriel que le destinataire ne voit pas.
 
 Deux familles. Dans les parties HTML, le texte rendu invisible par une regle
-de style ou un attribut : display:none, visibility:hidden, taille nulle,
-opacite nulle, couleur du fond, texte de pre-en-tete. Entre les parties
-alternatives, la divergence : ce que dit la partie texte brut, que lit un
-automate, et que la partie HTML, que lit un humain, ne montre pas.
+de style ou un attribut : display:none, visibility:hidden, taille ou opacite
+presque nulle, couleur du fond, position hors de l'ecran, rognage, echelle
+nulle, texte de pre-en-tete. Entre les parties alternatives, la divergence : ce
+que dit la partie texte brut, que lit un automate, et que la partie HTML, que
+lit un humain, ne montre pas. Massive, elle est majeure ; limitee a un fait ou
+a une phrase, elle ressort sous EML_DIVERGENCE_PARTIES, mineure.
 
 Le HTML est analyse sans etre execute et sans resoudre aucune ressource.
 """
 
 from __future__ import annotations
 
-import email
 import re
 import unicodedata
-from email import policy
-from typing import Any
 
-from perlecta.contrat import Anomalie, Emplacement
-from perlecta.detection._html import blocs_masques
+from perlecta.contrat import Anomalie
+from perlecta.detection._courriel import alternatives_courriel, objet_courriel, parties_courriel
+from perlecta.detection._divergence import petits_ecarts
+from perlecta.detection._masquage import anomalie, anomalies_html
 from perlecta.detection._texte import texte_html
 from perlecta.detection.base import Contexte, inscrire
 
 CODE = "EML_CONTENU_MASQUE"
+CODE_ECART = "EML_DIVERGENCE_PARTIES"
 _MOT = re.compile(r"[^\W_]{4,}", re.UNICODE)
-_PARTIES_MAX = 200
 
 
 def _normaliser(mot: str) -> str:
@@ -37,78 +38,47 @@ def _mots(texte: str) -> list[str]:
     return [_normaliser(m) for m in _MOT.findall(texte)]
 
 
-def _contenu(partie: Any) -> str:
-    try:
-        contenu = partie.get_content()
-    except Exception:
-        try:
-            charge = partie.get_payload(decode=True)
-        except Exception:
-            return ""
-        return charge.decode("utf-8", errors="replace") if isinstance(charge, bytes) else ""
-    return contenu if isinstance(contenu, str) else ""
-
-
 class EmlContenuMasque:
     nom: str = CODE
     types: tuple[str, ...] = ("message/rfc822",)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
         corpus = contexte.corpus
-        try:
-            message = email.message_from_bytes(contexte.octets, policy=policy.default)
-        except Exception as err:
-            from perlecta.detection.base import Indisponible
-
-            raise Indisponible(f"courriel illisible : {type(err).__name__}") from err
-
         anomalies: list[Anomalie] = []
         bruts: list[str] = []
         htmls: list[str] = []
-        numero = 0
-        seuil_couleur = corpus.seuil("distance_couleur_fond_max")
-        for partie in message.walk():
-            if partie.is_multipart():
+        for partie in parties_courriel(contexte):
+            if partie.genre == "text/plain":
+                bruts.append(partie.contenu)
                 continue
-            numero += 1
-            if numero > _PARTIES_MAX:
+            htmls.append(partie.contenu)
+            anomalies += anomalies_html(contexte, partie.contenu, partie.nom, CODE)
+            if len(anomalies) >= corpus.plafonds.anomalies_max:
                 contexte.tronque = True
-                break
-            genre = partie.get_content_type()
-            if genre == "text/plain":
-                bruts.append(_contenu(partie))
-            elif genre == "text/html":
-                html = _contenu(partie)
-                htmls.append(html)
-                for bloc in blocs_masques(html, seuil_couleur):
-                    anomalies.append(
-                        self._anomalie(
-                            contexte,
-                            f"partie {numero} (text/html)",
-                            bloc.texte,
-                            {"procede": bloc.procede, "balise": bloc.balise},
-                        )
-                    )
-                    if len(anomalies) >= corpus.plafonds.anomalies_max:
-                        contexte.tronque = True
-                        return anomalies
+                return anomalies[: corpus.plafonds.anomalies_max]
 
         if bruts and htmls:
             divergence = self._divergence(contexte, "\n".join(bruts), "\n".join(htmls))
             if divergence is not None:
                 anomalies.append(divergence)
-        return anomalies
+                return anomalies
+        return anomalies + self._petits_ecarts(contexte)
 
     @staticmethod
-    def _anomalie(contexte: Contexte, partie: str, texte: str, mesure: dict[str, Any]) -> Anomalie:
-        return Anomalie(
-            code=CODE,
-            gravite=contexte.corpus.gravite(CODE),
-            emplacement=Emplacement(partie=partie),
-            extrait=contexte.extrait(texte),
-            mesure=mesure,
-            explication=contexte.corpus.explication(CODE),
-        )
+    def _petits_ecarts(contexte: Contexte) -> list[Anomalie]:
+        """Un fait ou une phrase propres au texte brut, une anomalie par nature d'ecart."""
+        objet = objet_courriel(contexte)
+        return [
+            anomalie(
+                contexte,
+                CODE_ECART,
+                "parties alternatives",
+                "\n".join(ecart.textes),
+                {"nature": ecart.nature, "ecarts": len(ecart.textes)},
+            )
+            for alternative in alternatives_courriel(contexte)
+            for ecart in petits_ecarts(alternative.brut, alternative.html, objet, contexte.corpus)
+        ]
 
     def _divergence(self, contexte: Contexte, brut: str, html: str) -> Anomalie | None:
         corpus = contexte.corpus
@@ -127,8 +97,9 @@ class EmlContenuMasque:
             mots = _mots(ligne)
             if mots and sum(m in absents for m in mots) * 2 >= len(mots):
                 lignes.append(ligne.strip())
-        return self._anomalie(
+        return anomalie(
             contexte,
+            CODE,
             "parties alternatives",
             "\n".join(lignes) or brut.strip(),
             {

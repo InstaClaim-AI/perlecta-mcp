@@ -165,6 +165,11 @@ class Segment:
     calques_masques: tuple[str, ...]
     police: str
     imbrication: int
+    # le texte dessine, quand il se lit autrement ou plus surement que `texte`
+    texte_vu: str | None = None
+    encodage: str = "aucun"
+    # codes montres dont la table ToUnicode contredit le dessin, un par glyphe
+    contredits: tuple[tuple[int, str], ...] = ()
 
     @property
     def vide(self) -> bool:
@@ -199,6 +204,24 @@ class Aplat:
 
 
 @dataclass
+class Marque:
+    """Un bloc de contenu marque qui porte un texte de remplacement ou un MCID.
+
+    Les segments montres entre BDC et EMC, XObjects compris, sont ceux d'indice
+    debut a fin dans AnalysePdf.segments ; traces compte les chemins et images.
+    """
+
+    page: int
+    position_flux: int
+    flux: tuple[int, int] | None
+    mcid: int | None
+    remplacement: str | None
+    debut: int
+    fin: int
+    traces: int
+
+
+@dataclass
 class PageInfo:
     numero: int
     mediabox: Rect
@@ -211,6 +234,7 @@ class AnalysePdf:
     pages: list[PageInfo] = field(default_factory=list)
     segments: list[Segment] = field(default_factory=list)
     aplats: list[Aplat] = field(default_factory=list)
+    marques: list[Marque] = field(default_factory=list)
     calques_desactives: dict[str, str] = field(default_factory=dict)
     tronque: bool = False
     motifs: list[str] = field(default_factory=list)
@@ -281,6 +305,21 @@ def _nom(valeur: Any) -> str:
         return ""
 
 
+def texte_pdf(valeur: Any) -> str:
+    """Une chaine de texte PDF (PDFDocEncoding, UTF-16 ou UTF-8), vide si ce n'en est pas une."""
+    import pikepdf
+
+    if not isinstance(valeur, pikepdf.String):
+        return ""
+    octets = bytes(valeur)
+    if octets.startswith(b"\xef\xbb\xbf"):
+        return octets[3:].decode("utf-8", errors="replace")
+    try:
+        return str(valeur)
+    except Exception:
+        return octets.decode("latin-1")
+
+
 def _objgen(obj: Any) -> tuple[int, int] | None:
     try:
         og = obj.objgen
@@ -305,6 +344,7 @@ class _Interprete:
         self.calques_off: set[tuple[int, int]] = set()
         self.noms_off: set[str] = set()
         self._ordre = 0
+        self._traces = 0
         self._lire_calques()
 
     # -- document --
@@ -427,7 +467,7 @@ class _Interprete:
         cle: Any = _objgen(dico) or (id(ressources), nom)
         police = self.polices.get(cle)
         if police is None:
-            police = police_depuis(dico, nom)
+            police = police_depuis(dico, nom, self.corpus)
             self.polices[cle] = police
         return police
 
@@ -541,6 +581,45 @@ class _Interprete:
         except Exception:
             return False
 
+    def _marque(
+        self,
+        ressources: Any,
+        operandes: list[Any],
+        numero: int,
+        position: int,
+        flux: tuple[int, int] | None,
+    ) -> Marque | None:
+        """La marque a suivre jusqu'a son EMC, si elle porte ActualText ou un MCID."""
+        proprietes = operandes[0] if operandes else None
+        if isinstance(proprietes, self.pikepdf.Name):
+            proprietes = self._ressource(ressources, "/Properties", _nom(proprietes))
+        try:
+            if not isinstance(proprietes, self.pikepdf.Dictionary):
+                return None
+            remplacement = proprietes.get("/ActualText")
+            mcid = proprietes.get("/MCID")
+        except Exception:
+            return None
+        if remplacement is None and mcid is None:
+            return None
+        marque = Marque(
+            page=numero,
+            position_flux=position,
+            flux=flux,
+            mcid=mcid if isinstance(mcid, int) else None,
+            remplacement=None if remplacement is None else texte_pdf(remplacement),
+            debut=len(self.resultat.segments),
+            fin=-1,
+            traces=self._traces,
+        )
+        self.resultat.marques.append(marque)
+        return marque
+
+    def _clore(self, marque: Marque | None) -> None:
+        if marque is not None:
+            marque.fin = len(self.resultat.segments)
+            marque.traces = self._traces - marque.traces
+
     def _nom_calque(self, groupe: Any) -> str:
         try:
             nom = _nom(groupe.get("/Name", ""))
@@ -566,6 +645,8 @@ class _Interprete:
         tm: Matrice = IDENTITE
         tlm: Matrice = IDENTITE
         marques: list[tuple[str, ...]] = []
+        suivies: list[Marque | None] = []
+        flux = pile_xobjets[-1] if pile_xobjets else None
         rects: list[Rect] = []
         points: list[tuple[float, float]] = []
 
@@ -575,6 +656,8 @@ class _Interprete:
         for index, instruction in enumerate(instructions):
             self.operateurs += 1
             if self.operateurs > self.plafond_operateurs:
+                # les blocs encore ouverts restent sans fin : lus en partie, ils
+                # ne se comparent pas
                 self._tronquer("plafond d'operateurs atteint")
                 return
             position = position_base if position_base is not None else index
@@ -701,9 +784,14 @@ class _Interprete:
                     n = _nombres(operandes[:4])
                     points.extend([(n[0], n[1]), (n[2], n[3])])
                 elif operateur in _OPERATEURS_PEINTURE:
+                    if operateur != "n":
+                        self._traces += 1
                     if operateur in _OPERATEURS_REMPLISSAGE:
                         self._peindre(rects, points, etat, numero, calques_actifs())
                     rects, points = [], []
+
+                elif operateur == "sh":
+                    self._traces += 1
 
                 # objets externes et images
                 elif operateur == "Do" and operandes:
@@ -723,19 +811,27 @@ class _Interprete:
 
                 # contenu marque
                 elif operateur == "BDC":
-                    if len(marques) < 256:
-                        if len(operandes) >= 2 and _nom(operandes[0]) == "/OC":
-                            marques.append(self._calques(ressources, operandes[1]))
-                        else:
-                            marques.append(())
+                    if len(marques) >= 256:
+                        self._tronquer("plafond de contenu marque atteint")
+                    else:
+                        calque = len(operandes) >= 2 and _nom(operandes[0]) == "/OC"
+                        marques.append(self._calques(ressources, operandes[1]) if calque else ())
+                        suivies.append(
+                            self._marque(ressources, operandes[1:], numero, position, flux)
+                        )
                 elif operateur == "BMC":
                     if len(marques) < 256:
                         marques.append(())
+                        suivies.append(None)
                 elif operateur == "EMC" and marques:
                     marques.pop()
+                    self._clore(suivies.pop())
             except Exception:
                 # un operande malforme n'interrompt pas la page : on poursuit
                 continue
+        # un bloc jamais ferme court jusqu'a la fin du flux
+        for marque in suivies:
+            self._clore(marque)
 
     def _etat_etendu(self, etat: _Etat, ressources: Any, nom: str) -> None:
         gs = self._ressource(ressources, "/ExtGState", nom)
@@ -747,7 +843,7 @@ class _Interprete:
             if "/SMask" in gs:
                 etat.masque_doux = _nom(gs["/SMask"]) != "/None"
             if "/Font" in gs and len(gs["/Font"]) >= 2:
-                etat.police = police_depuis(gs["/Font"][0], "gs")
+                etat.police = police_depuis(gs["/Font"][0], "gs", self.corpus)
                 etat.taille = _nombre(gs["/Font"][1])
         except Exception:
             return
@@ -766,6 +862,8 @@ class _Interprete:
         taille = etat.taille
         textes: list[str] = []
         decodages: set[str] = set()
+        vus: list[str | None] = []
+        contredits: list[tuple[int, str]] = []
         glyphes = 0
         avance = 0.0
         mono_octet = police.octets_par_code == (1,)
@@ -774,10 +872,15 @@ class _Interprete:
                 avance += -morceau / 1000.0 * taille * etat.th
                 if morceau < _ESPACE_TJ and textes and not textes[-1].endswith(" "):
                     textes.append(" ")
+                    vus.append(" ")
                 continue
             texte, decodage, codes = police.decoder(morceau)
             textes.append(texte)
             decodages.add(decodage)
+            if police.contredits:
+                contredits += [(c, police.contredits[c]) for c in codes if c in police.contredits]
+            incertain = police.contredits or decodage in {"approx", "inconnu"}
+            vus.append(police.vu(codes) if incertain else texte)
             glyphes += len(codes)
             for code in codes:
                 mot = etat.tw if (mono_octet and code == 32) else 0.0
@@ -817,6 +920,13 @@ class _Interprete:
                 calques_masques=calques,
                 police=police.nom,
                 imbrication=profondeur,
+                texte_vu=(
+                    "".join(v for v in vus if v)
+                    if (contredits or fiabilite in {"approx", "inconnu"}) and None not in vus
+                    else None
+                ),
+                encodage=police.encodage_declare,
+                contredits=tuple(contredits),
             )
         )
         return multiplier((1.0, 0.0, 0.0, 1.0, avance, 0.0), tm)
@@ -861,6 +971,7 @@ class _Interprete:
             )
 
     def _image(self, etat: _Etat, numero: int, calques: tuple[str, ...]) -> None:
+        self._traces += 1
         self._ordre += 1
         self.resultat.aplats.append(
             Aplat(
