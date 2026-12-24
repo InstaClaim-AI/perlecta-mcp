@@ -12,13 +12,13 @@ donc la casse, les accents, les espaces et la ponctuation.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
 
+from perlecta.detection._comparaison import epelee, normaliser
 from perlecta.detection._pdf import (
     AnalysePdf,
     Marque,
@@ -35,15 +35,6 @@ NOEUDS_MAX = 200_000
 _ALIGNEMENT_MAX = 2000
 _SUITE = 5
 
-_LETTRES = str.maketrans(
-    {"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i"}
-    | {"ᵫ": "ue", "ꜳ": "aa", "ꜵ": "ao", "ꜷ": "au", "ꜹ": "av", "ꜽ": "ay", "ꝏ": "oo", "ꜩ": "tz"}
-)
-# Une lettre y vaut un glyphe. Ailleurs (arabe, devanagari, thai...) les glyphes
-# se combinent et se reordonnent, et la table de la police n'epele pas chacun.
-_ECRITURES_SIMPLES = {"LATIN", "GREEK", "CYRILLIC", "ARMENIAN", "GEORGIAN", "HANGUL"} | {
-    "HIRAGANA", "KATAKANA", "KATAKANA-HIRAGANA", "HALFWIDTH", "CJK", "BOPOMOFO", "MICRO"
-}  # fmt: skip
 _TEX = re.compile(r"\\[A-Za-z]+|[\^_]\{")
 _TEX_ARGUMENT = re.compile(
     r"\\(?:begin|end|label|ref|eqref|tag|hspace|vspace|phantom|hphantom|vphantom)\*?"
@@ -215,32 +206,8 @@ def remplacements_de_structure(contexte: Contexte) -> Iterator[Remplacement]:
 # --- Comparaison ----------------------------------------------------------------
 
 
-def normaliser(texte: str) -> str:
-    """Les lettres et chiffres seuls, sans casse, accents, ligatures ni ponctuation."""
-    decompose = unicodedata.normalize("NFKD", texte).casefold().translate(_LETTRES)
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFKD", decompose)
-        if c.isalnum() and unicodedata.category(c) != "Lm"  # accents isoles : ˉ ˊ ˋ
-    )
-
-
-def lisible(texte: str) -> bool:
-    """Faux si le decodage a rendu des caracteres sans sens : prives, de controle, inconnus."""
-    return not any(
-        c == "\ufffd" or (unicodedata.category(c) in {"Co", "Cn", "Cc"} and c not in "\t\r\n")
-        for c in texte
-    )
-
-
 def _chiffres(texte: str) -> str:
     return "".join(c for c in texte if c.isdigit())
-
-
-def _epelee(lettre: str) -> bool:
-    if lettre.isascii() or lettre.isdigit():
-        return True
-    return unicodedata.name(lettre, "").partition(" ")[0] in _ECRITURES_SIMPLES
 
 
 def _suite_absente(texte: str, reference: str) -> int:
@@ -289,9 +256,9 @@ def difference(remplacement: str, dessine: str, corpus: Corpus) -> Difference | 
         # une lettre seule peut dessiner une puce, que le remplacement nomme
         chiffres = any(c.isdigit() for c in b)
         return Difference(len(b), chiffres) if chiffres or len(b) >= minimum else None
-    composee = not all(map(_epelee, a + b))
+    composee = not all(map(epelee, a + b))
     if composee:
-        a, b = "".join(filter(_epelee, a)), "".join(filter(_epelee, b))
+        a, b = "".join(filter(epelee, a)), "".join(filter(epelee, b))
     if formule or composee:
         # l'ordre du dessin n'est pas celui de la lecture
         compte_a, compte_b = Counter(a), Counter(b)

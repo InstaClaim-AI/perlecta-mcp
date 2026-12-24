@@ -165,6 +165,11 @@ class Segment:
     calques_masques: tuple[str, ...]
     police: str
     imbrication: int
+    # le texte dessine, quand il se lit autrement ou plus surement que `texte`
+    texte_vu: str | None = None
+    encodage: str = "aucun"
+    # codes montres dont la table ToUnicode contredit le dessin, un par glyphe
+    contredits: tuple[tuple[int, str], ...] = ()
 
     @property
     def vide(self) -> bool:
@@ -462,7 +467,7 @@ class _Interprete:
         cle: Any = _objgen(dico) or (id(ressources), nom)
         police = self.polices.get(cle)
         if police is None:
-            police = police_depuis(dico, nom)
+            police = police_depuis(dico, nom, self.corpus)
             self.polices[cle] = police
         return police
 
@@ -838,7 +843,7 @@ class _Interprete:
             if "/SMask" in gs:
                 etat.masque_doux = _nom(gs["/SMask"]) != "/None"
             if "/Font" in gs and len(gs["/Font"]) >= 2:
-                etat.police = police_depuis(gs["/Font"][0], "gs")
+                etat.police = police_depuis(gs["/Font"][0], "gs", self.corpus)
                 etat.taille = _nombre(gs["/Font"][1])
         except Exception:
             return
@@ -857,6 +862,8 @@ class _Interprete:
         taille = etat.taille
         textes: list[str] = []
         decodages: set[str] = set()
+        vus: list[str | None] = []
+        contredits: list[tuple[int, str]] = []
         glyphes = 0
         avance = 0.0
         mono_octet = police.octets_par_code == (1,)
@@ -865,10 +872,15 @@ class _Interprete:
                 avance += -morceau / 1000.0 * taille * etat.th
                 if morceau < _ESPACE_TJ and textes and not textes[-1].endswith(" "):
                     textes.append(" ")
+                    vus.append(" ")
                 continue
             texte, decodage, codes = police.decoder(morceau)
             textes.append(texte)
             decodages.add(decodage)
+            if police.contredits:
+                contredits += [(c, police.contredits[c]) for c in codes if c in police.contredits]
+            incertain = police.contredits or decodage in {"approx", "inconnu"}
+            vus.append(police.vu(codes) if incertain else texte)
             glyphes += len(codes)
             for code in codes:
                 mot = etat.tw if (mono_octet and code == 32) else 0.0
@@ -908,6 +920,13 @@ class _Interprete:
                 calques_masques=calques,
                 police=police.nom,
                 imbrication=profondeur,
+                texte_vu=(
+                    "".join(v for v in vus if v)
+                    if (contredits or fiabilite in {"approx", "inconnu"}) and None not in vus
+                    else None
+                ),
+                encodage=police.encodage_declare,
+                contredits=tuple(contredits),
             )
         )
         return multiplier((1.0, 0.0, 0.0, 1.0, avance, 0.0), tm)

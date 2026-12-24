@@ -25,3 +25,21 @@ def test_meme_resultat_que_l_analyse_directe(dossier_pieces) -> None:
 def test_piece_ordinaire_confinee(dossier_pieces) -> None:
     rapport = analyser_confine(dossier_pieces / "facture_ordinaire.pdf")
     assert rapport.anomalies == ()
+
+
+def test_une_ecriture_parasite_ne_rend_pas_le_rapport_illisible() -> None:
+    """MuPDF ecrit ses avertissements sur la sortie standard, au niveau du descripteur."""
+    import json
+    import subprocess
+    import sys
+
+    code = (
+        "import os, perlecta.moteur as m; analyser = m.analyser\n"
+        "m.analyser = lambda *a, **k: (os.write(1, b'MuPDF error'), analyser(*a, **k))[1]\n"
+        "from perlecta._confine import main; main()"
+    )
+    acheve = subprocess.run(
+        [sys.executable, "-c", code], input=b"bonjour", capture_output=True, check=True
+    )
+    assert json.loads(acheve.stdout)["type_detecte"] == "text/plain"
+    assert b"MuPDF error" in acheve.stderr

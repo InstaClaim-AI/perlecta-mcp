@@ -19,6 +19,7 @@ from perlecta.detection import (  # noqa: F401
     pdf_rendu_invisible,
     pdf_taille_nulle,
     pdf_texte_remplacement,
+    pdf_tounicode,
 )
 from perlecta.detection.base import (
     Contexte,
