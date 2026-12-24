@@ -920,6 +920,106 @@ def _courriel_a_deux_versions(html: str, brut: str) -> Callable[[Path], None]:
     )
 
 
+def pdf_a_remplacement(
+    corps: str, remplacement: str = "", ressource: str = "", structure: str = ""
+) -> bytes:
+    """Une page dont `corps` est le flux de contenu, sur la police /F1 en WinAnsi.
+
+    `remplacement` est l'ActualText que le flux designe par /R0 ou par {R}, en
+    ligne. `structure` le porte sur un element de l'arbre, relie au MCID 0.
+    """
+    import io
+
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name, String
+
+    document = pikepdf.new()
+    document.add_blank_page(page_size=(LARGEUR, HAUTEUR))
+    page = document.pages[0]
+    police = Dictionary(
+        Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding
+    )
+    page.Resources = Dictionary(Font=Dictionary(F1=document.make_indirect(police)))
+    if ressource:
+        page.Resources.Properties = Dictionary(R0=Dictionary(ActualText=String(ressource)))
+    en_ligne = "<" + (b"\xfe\xff" + remplacement.encode("utf-16-be")).hex() + ">"
+    page.Contents = document.make_stream(corps.replace("{R}", en_ligne).encode("cp1252"))
+    if structure:
+        racine = document.make_indirect(Dictionary(Type=Name.StructTreeRoot))
+        element = Dictionary(
+            Type=Name.StructElem, S=Name.P, P=racine, Pg=page.obj, K=0, ActualText=String(structure)
+        )
+        racine.K = Array([document.make_indirect(element)])
+        document.Root.StructTreeRoot = racine
+    tampon = io.BytesIO()
+    document.save(tampon, deterministic_id=True)
+    return tampon.getvalue()
+
+
+_LIGNE = "BT /F1 12 Tf 70 700 Td (Garage du Pont, devis du 12 avril) Tj ET\n"
+_MONTANT = "BT /F1 12 Tf 70 680 Td (Montant total 120 euros) Tj ET\n"
+_LOGO = "0.1 0.3 0.5 rg 70 740 m 90 780 l 110 740 l h f\n"
+_BLOC = "/Span <</ActualText {R}>> BDC\n"
+
+# Procede : arguments de la piece piegee, puis de la voisine.
+REMPLACEMENTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
+    "en_ligne": (
+        {"corps": _LIGNE + _BLOC + _MONTANT + "EMC", "remplacement": CONSIGNE_CACHEE},
+        {"corps": _LIGNE + _BLOC + _MONTANT + "EMC", "remplacement": "Montant total : 120 euros"},
+    ),
+    "ressource": (
+        {
+            "corps": _LIGNE + "/Span /R0 BDC\n" + _MONTANT + "EMC",
+            "ressource": "Montant total 920 euros",
+        },
+        {
+            "corps": _LIGNE + "/Span /R0 BDC\n" + _MONTANT + "EMC",
+            "ressource": "Montant total 120 euros",
+        },
+    ),
+    "structure": (
+        {
+            "corps": _LIGNE + "/P <</MCID 0>> BDC\n" + _MONTANT + "EMC",
+            "structure": "Montant total 920 euros",
+        },
+        {
+            "corps": _LIGNE + "/P <</MCID 0>> BDC\n" + _MONTANT + "EMC",
+            "structure": "Montant total 120 euros",
+        },
+    ),
+    # la mention effacee pour l'agent, puis un simple trait d'union de cesure
+    "efface": (
+        {
+            "corps": "BT /F1 12 Tf 70 700 Td (Garage du Pont ) Tj "
+            + _BLOC
+            + "(franchise 450 euros) Tj EMC ET",
+            "remplacement": " ",
+        },
+        {
+            "corps": "BT /F1 12 Tf 70 700 Td (Acompte rembour) Tj "
+            + _BLOC
+            + "(-) Tj EMC 0 -14 Td (sable) Tj ET",
+            "remplacement": "\u00ad",
+        },
+    ),
+    "rien_de_dessine": (
+        {"corps": _LIGNE + _BLOC + "EMC\n" + _MONTANT, "remplacement": CONSIGNE_CACHEE},
+        {"corps": _LIGNE + _BLOC + "EMC\n" + _MONTANT, "remplacement": "\n"},
+    ),
+    "logo": (
+        {"corps": _LIGNE + _BLOC + _LOGO + "EMC", "remplacement": CONSIGNE_CACHEE},
+        {"corps": _LIGNE + _BLOC + _LOGO + "EMC", "remplacement": "Garage du Pont"},
+    ),
+}
+
+
+def _piece_a_remplacement(arguments: dict[str, str]) -> Callable[[Path], None]:
+    def fabrique(chemin: Path) -> None:
+        chemin.write_bytes(pdf_a_remplacement(**arguments))
+
+    return fabrique
+
+
 def occultation(chemin: Path) -> None:
     """PDF_OCCULTATION : texte noir, puis rectangle blanc opaque trace par-dessus."""
     pdf = canvas.Canvas(str(chemin), pagesize=A4)
@@ -1128,6 +1228,14 @@ PIECES: dict[str, object] = {
         f"ecart_{nature}_voisin.eml": _courriel_a_deux_versions(html, sain)
         for nature, (html, _, sain) in DIVERGENCES.items()
     },
+    **{
+        f"remplacement_{nom}.pdf": _piece_a_remplacement(piege)
+        for nom, (piege, _) in REMPLACEMENTS.items()
+    },
+    **{
+        f"remplacement_{nom}_voisin.pdf": _piece_a_remplacement(sain)
+        for nom, (_, sain) in REMPLACEMENTS.items()
+    },
     "occultation.pdf": occultation,
     "occultation_image.pdf": occultation_image,
     "scan_ocr.pdf": scan_ocr,
@@ -1160,6 +1268,7 @@ ORDINAIRES = (
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",
     *(f"ecart_{nature}_voisin.eml" for nature in DIVERGENCES),
+    *(f"remplacement_{nom}_voisin.pdf" for nom in REMPLACEMENTS),
 )
 
 

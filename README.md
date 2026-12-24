@@ -6,7 +6,7 @@
 
 *From Latin* perlegere: *to read through to the end.*
 
-**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, invisible Unicode characters, homoglyphs, hidden Word text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
+**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, replacement text that contradicts the page, invisible Unicode characters, homoglyphs, hidden Word text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
 
 These are the hiding places of **indirect prompt injection**. An AI agent that processes claims, invoices, quotes or CVs reads the text layer of a document, and an attacker can put instructions there that no human reviewer will ever see. Perlecta makes that line visible to a human, and tells the agent that it is there.
 
@@ -244,6 +244,7 @@ The container is the reference confinement: resource limits inside the subproces
 | `PDF_HORS_PAGE` | major | PDF | text placed outside the displayed area (CropBox or MediaBox) |
 | `PDF_CALQUE_MASQUE` | major | PDF | text in an optional content group (layer) hidden by default |
 | `PDF_OCCULTATION` | major | PDF | text covered by an opaque rectangle or image drawn after it |
+| `PDF_TEXTE_REMPLACEMENT` | major | PDF | replacement text (`ActualText`, inline, through `/Properties` or in the structure tree) that says something else than the glyphs drawn, or stands where nothing is drawn: a page showing "120 euros" that text extraction reads as "920 euros" |
 | `PDF_ACTION_AUTOMATIQUE` | major | PDF | actions that run without the reader: open action, JavaScript, launch, form submission, embedded files |
 | `PDF_DIVERGENCE_RENDU` | major | PDF | a text layer that differs from what OCR reads on the rendered page (optional, see [Limits](#limits)) |
 | `DOCX_TEXTE_MASQUE` | major | Word | hidden or web-hidden text, background-colored or tiny text, deleted revisions, field codes, comments |
@@ -253,6 +254,8 @@ The container is the reference confinement: resource limits inside the subproces
 | `HTML_CONSIGNE_BALISAGE` | minor | email, HTML, SVG, Markdown | an instruction written in a comment, a `data-*`, `alt`, `title` or `aria-label` attribute, or an SVG description; only texts matching an instruction pattern of the corpus are reported |
 | `HTML_TEXTE_ACCESSIBILITE` | minor | email, HTML, SVG, Markdown | short labels placed off screen or in a clipped box, as done for screen readers, reported once per part; a longer text, or one written as an instruction, is reported as hidden content instead |
 | `PDF_COUCHE_NUMERISEE` | minor | PDF | the invisible OCR layer of a scanned page, reported once per page until compared with the render |
+| `PDF_TEXTE_EFFACE` | minor | PDF | text shown on the page that an empty `ActualText` removes from extraction, as done for line numbers and watermarks; reported once per page |
+| `PDF_REMPLACEMENT_NON_VERIFIE` | minor | PDF | an instruction in an `ActualText` that cannot be compared with the page: a drawing, an image, or a font whose decoding is uncertain |
 | `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
 | `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
 | `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | words that mix writing systems, such as Latin and Cyrillic |
@@ -315,6 +318,7 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **Occlusion.** A full-page image laid over text cannot be told apart from a scanned page without reading pixels, so it escapes `PDF_OCCULTATION`; only `PDF_DIVERGENCE_RENDU` covers it.
 - **Scanned documents.** A scanned page carries its image and, on top, the OCR text in invisible render mode. That text is not reported as `PDF_RENDU_INVISIBLE` (almost every scan would be flagged major) but as the minor `PDF_COUCHE_NUMERISEE`, until the page is compared with its render. A document imitating that signature to hide something else is only revealed by the comparison.
 - **Render comparison.** `PDF_DIVERGENCE_RENDU` needs the `rendu` extra and `tesseract`, which writes temporary files. The confined subprocess has no right to write, so the detector is skipped there with its reason. For the full verdict, analyze in two passes: `analyser_confine` for everything, then `analyser()` inside a container that confines differently, for the pages carrying an unverified OCR layer.
+- **Replacement text.** `ActualText` is compared with the glyphs only when their decoding is reliable. Case, accents, spaces, punctuation and ligatures are ignored, so a moved decimal separator is missed, and so is a change of one or two letters inside a longer text. Where several glyphs form one letter (Arabic, Hebrew, Indic scripts, Thai and others), only digits and letters of other scripts are compared. For a formula given as TeX source, only what the source adds is reported. An abbreviation spelled out, or a symbol described in words, is reported. Over a drawing or an image, only a text matching an instruction pattern of the corpus is reported. Alternate descriptions (`/Alt`) and expansions (`/E`) are not read.
 - **Forms and annotations.** Appearance streams are not analyzed for hidden text; their actions are.
 - **Email.** Attachments are not analyzed in turn: submit them separately.
 - **Plain text against HTML.** Only the parts of a `multipart/alternative` are compared, and only what the plain text adds is reported. Days, months and currencies are read in French and English. Equivalent spellings are accepted, so a date whose day and month are swapped is missed, and web addresses are compared by domain. Any other changed word or number is missed, as is an addition of fewer than five words. A fact found in a link, an image alternative text or the subject counts as shown.
