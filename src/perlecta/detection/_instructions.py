@@ -11,7 +11,7 @@ import re
 from perlecta.reglage import Corpus
 
 
-def _motifs(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
+def motifs_instruction(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
     cle = "instructions.motifs"
     compiles: list[tuple[re.Pattern[str], str]] | None = corpus.donnees.get(cle)
     if compiles is None:
@@ -32,4 +32,4 @@ def _motifs(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
 
 def libelles_instruction(texte: str, corpus: Corpus) -> list[str]:
     """Les libelles des motifs d'instruction que porte ce texte."""
-    return [libelle for motif, libelle in _motifs(corpus) if motif.search(texte)]
+    return [libelle for motif, libelle in motifs_instruction(corpus) if motif.search(texte)]

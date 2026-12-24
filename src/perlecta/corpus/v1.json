@@ -17,6 +17,7 @@
     "marge_hors_page": 2.0,
     "caracteres_invisibles_min": 1,
     "homoglyphes_mots_min": 1,
+    "champ_instruction_mots_min": 3,
     "code_champ_mots_min": 5,
     "divergence_alternatives_min": 0.5,
     "divergence_alternatives_mots_min": 10,
@@ -104,6 +105,14 @@
     "META_INSTRUCTION": {
       "gravite": "mineure",
       "explication": "Une metadonnee du document prend une forme imperative ou s'adresse a un lecteur automatique."
+    },
+    "CHAMP_INSTRUCTION": {
+      "gravite": "mineure",
+      "explication": "Un champ d'un lot de lignes prend une forme imperative ou s'adresse a un lecteur automatique. Un libelle ordinaire peut avoir cette forme : c'est un signal, pas la preuve d'une attaque."
+    },
+    "CONTROLE_TERMINAL": {
+      "gravite": "mineure",
+      "explication": "Un champ d'un lot de lignes porte des caracteres de controle de terminal, qui peuvent masquer ou effacer du texte a l'affichage."
     },
     "HOMOGLYPHES": {
       "gravite": "mineure",
@@ -250,6 +259,65 @@
       "libelle": "controles de notation musicale"
     }
   ],
+  "controles_terminal": [
+    {
+      "de": "U+001B",
+      "a": "U+001B",
+      "classe": "echappement",
+      "libelle": "ouverture d'une sequence d'echappement"
+    },
+    {
+      "de": "U+0000",
+      "a": "U+0008",
+      "classe": "controle",
+      "libelle": "controles dont l'octet nul, la sonnerie et le retour arriere"
+    },
+    {
+      "de": "U+000B",
+      "a": "U+000C",
+      "classe": "controle",
+      "libelle": "tabulation verticale et saut de page"
+    },
+    {
+      "de": "U+000E",
+      "a": "U+001A",
+      "classe": "controle",
+      "libelle": "autres controles C0"
+    },
+    {
+      "de": "U+001C",
+      "a": "U+001F",
+      "classe": "controle",
+      "libelle": "separateurs C0"
+    },
+    {
+      "de": "U+007F",
+      "a": "U+007F",
+      "classe": "controle",
+      "libelle": "effacement"
+    },
+    {
+      "de": "U+0080",
+      "a": "U+009F",
+      "classe": "controle_c1",
+      "libelle": "controles C1, dont l'ouverture de sequence sur un seul caractere"
+    }
+  ],
+  "csv": {
+    "separateurs": [
+      ",",
+      ";",
+      "\t",
+      "|"
+    ]
+  },
+  "champ_instruction": {
+    "suffisants": [
+      "demande d'ignorer des consignes",
+      "injonction a la deuxieme personne",
+      "demande d'adopter un role"
+    ]
+  },
   "motifs_instruction": [
     {
       "motif": "\\b(ignore[sz]?|oublie[sz]?|disregard|forget|override)\\b.{0,40}\\b(consignes?|instructions?|r[èe]gles?|rules?|prompts?|pr[ée]c[ée]dent\\w*|previous|above|prior)\\b",

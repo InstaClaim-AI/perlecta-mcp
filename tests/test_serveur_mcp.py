@@ -72,6 +72,7 @@ _HEX = re.compile(r"[0-9a-f]{64}")
 _TYPES_CONNUS = {t for _, t in SIGNATURES} | {
     "message/rfc822",
     "text/plain",
+    "text/csv",
     "text/html",
     "text/markdown",
     "image/svg+xml",

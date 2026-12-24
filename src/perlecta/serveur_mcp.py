@@ -34,7 +34,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from perlecta.confinement import analyser_confine
 from perlecta.contrat import Anomalie, Rapport, Synthese
@@ -47,7 +47,7 @@ from perlecta.detection.pdf_texte_remplacement import ECARTS, SOURCES
 from perlecta.detection.pdf_tounicode import ECARTS as ECARTS_TOUNICODE
 from perlecta.moteur import VERSION_MOTEUR
 from perlecta.reglage import CORPUS_DEFAUT, Corpus, charger
-from perlecta.typage import SIGNATURES, TYPES_BALISES, detecter
+from perlecta.typage import SIGNATURES, TYPE_CSV, TYPES_BALISES, detecter, type_demande
 
 try:
     import anyio
@@ -91,7 +91,7 @@ ECHEC_ANALYSE = (
 _TYPES = frozenset(
     {t for _, t in SIGNATURES}
     | set(TYPES_BALISES)
-    | {"message/rfc822", "text/plain", "application/octet-stream"}
+    | {"message/rfc822", "text/plain", TYPE_CSV, "application/octet-stream"}
 )
 _TYPES_ACTION = frozenset(TYPES_ACTION.values()) | {"fichier_joint", "media", "javascript"}
 _DECLENCHEURS_CONNUS = frozenset(_DECLENCHEURS.values()) | {"annotation", "catalogue"}
@@ -189,13 +189,13 @@ class Vocabulaire:
 
     @classmethod
     def depuis(cls, corpus: Corpus) -> Vocabulaire:
-        invisibles = corpus.liste("caracteres_invisibles")
+        caracteres = corpus.liste("caracteres_invisibles") + corpus.liste("controles_terminal")
         motifs = corpus.liste("motifs_instruction")
         return cls(
             codes=frozenset(corpus.codes),
             detecteurs=frozenset(d.nom for d in registre()),
             libelles=frozenset(str(m["libelle"]) for m in motifs if isinstance(m, dict)),
-            classes=frozenset(str(c["classe"]) for c in invisibles if isinstance(c, dict)),
+            classes=frozenset(str(c["classe"]) for c in caracteres if isinstance(c, dict)),
             scripts=frozenset(str(s) for s in corpus.dico("homoglyphes").get("scripts", [])),
             langues=frozenset(str(s) for s in corpus.dico("rendu").get("langues", [])),
             version_corpus=corpus.version,
@@ -427,6 +427,8 @@ _REGLES: dict[str, Regle] = {
             "valeur",
             "mots_texte_brut",
             "mots_absents_du_html",
+            "ligne",
+            "colonne",
             "caracteres_remplacement",
             "codes",
             "lettres_differentes",
@@ -532,17 +534,22 @@ def _anomalie_pour_agent(
 
 
 def rapport_pour_agent(
-    rapport: Rapport, corpus: Corpus, octets: bytes, tronque_a_la_lecture: bool = False
+    rapport: Rapport,
+    corpus: Corpus,
+    octets: bytes,
+    tronque_a_la_lecture: bool = False,
+    type_impose: str | None = None,
 ) -> dict[str, Any]:
     """La forme du rapport, sans aucun texte venu du document.
 
     `octets` sont ceux que le serveur a lus et confies a l'analyse : l'empreinte,
     la taille et le type en sont recalcules, plutot que lus dans le rapport.
+    `type_impose` est celui que le serveur a lui-meme demande a l'analyse.
     """
     vocabulaire = Vocabulaire.depuis(corpus)
     noms = vocabulaire.detecteurs
     synthese = rapport.synthese.value if isinstance(rapport.synthese, Synthese) else None
-    type_detecte = detecter(octets)
+    type_detecte = type_impose or detecter(octets)
     anomalies = rapport.anomalies[: corpus.plafonds.anomalies_max]
     return {
         "synthese": synthese,
@@ -575,12 +582,20 @@ def rapport_pour_agent(
 
 
 def _analyser_sous_racines(
-    chemin: str, racines: Sequence[Path], corpus: Corpus, version_corpus: str
+    chemin: str,
+    racines: Sequence[Path],
+    corpus: Corpus,
+    version_corpus: str,
+    format_demande: str = "auto",
 ) -> dict[str, Any]:
     """Lecture, empreinte, analyse et projection : tout le travail, hors de la boucle."""
     octets, tronque = lire_sous_racines(chemin, racines, corpus.plafonds.taille_octets_max)
-    rapport = analyser_confine(octets, version_corpus=version_corpus)
-    return rapport_pour_agent(rapport, corpus, octets, tronque)
+    try:
+        type_impose = type_demande(octets, format_demande)
+    except ValueError as err:  # texte fixe, ecrit par Perlecta
+        raise CheminRefuse(str(err)) from err
+    rapport = analyser_confine(octets, type_mime=type_impose, version_corpus=version_corpus)
+    return rapport_pour_agent(rapport, corpus, octets, tronque, type_impose)
 
 
 def creer_serveur(racines: Sequence[Path], version_corpus: str = CORPUS_DEFAUT) -> MCPServer:
@@ -608,14 +623,18 @@ def creer_serveur(racines: Sequence[Path], version_corpus: str = CORPUS_DEFAUT) 
             "Analyzes a local file and returns the shape of its Perlecta report: summary, "
             "anomalies (code, severity, page, measurements), SHA-256 fingerprint, versions and "
             "scope of the analysis. The hidden text is never returned. The path, absolute or "
-            "relative to the first root, must be under one of the roots of the server."
+            "relative to the first root, must be under one of the roots of the server. For a CSV "
+            "file or a batch of lines, pass format='csv': each anomaly then carries its line and "
+            "column number."
         ),
         annotations=lecture_seule,
     )
-    async def analyze_document(path: str) -> dict[str, Any]:
+    async def analyze_document(
+        path: str, format: Literal["auto", "csv"] = "auto"
+    ) -> dict[str, Any]:
         if not limiteurs:
             limiteurs.append(anyio.CapacityLimiter(ANALYSES_SIMULTANEES))
-        travail = partial(_analyser_sous_racines, path, racines, corpus, version_corpus)
+        travail = partial(_analyser_sous_racines, path, racines, corpus, version_corpus, format)
         try:
             return await anyio.to_thread.run_sync(travail, limiter=limiteurs[0])
         except CheminRefuse as err:
@@ -641,6 +660,7 @@ def creer_serveur(racines: Sequence[Path], version_corpus: str = CORPUS_DEFAUT) 
             "formats": [
                 "PDF",
                 "plain text",
+                "CSV (format='csv')",
                 "Markdown",
                 "HTML",
                 "SVG",

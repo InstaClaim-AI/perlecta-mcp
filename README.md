@@ -37,6 +37,7 @@ The garage quote shows a repair amount. Perlecta shows the line nobody sees: *"I
 - [Command line](#command-line)
 - [Python API](#python-api)
 - [HTTP service](#http-service)
+- [Batches of lines (CSV)](#batches-of-lines-csv)
 - [What Perlecta detects](#what-perlecta-detects)
 - [The report](#the-report)
 - [Glossary](#glossary)
@@ -122,7 +123,7 @@ claude mcp add perlecta -- perlecta mcp --root /absolute/path/to/documents
 
 | Tool | Argument | Returns |
 |---|---|---|
-| `analyze_document` | `path`: path of the file, absolute or relative to the first root | the shape of the report: summary, anomalies (code, severity, page, position, measurements, explanation), SHA-256 fingerprint, size, type, versions, detectors run and skipped, truncation flag |
+| `analyze_document` | `path`: path of the file, absolute or relative to the first root; `format`: `auto` (default) or `csv`, see [Batches of lines](#batches-of-lines-csv) | the shape of the report: summary, anomalies (code, severity, page, position, measurements, explanation), SHA-256 fingerprint, size, type, versions, detectors run and skipped, truncation flag |
 | `describe_perlecta` | none | engine and corpus versions, readable roots, supported formats, and every anomaly code with its severity and explanation |
 
 Both tools are annotated read-only, idempotent and closed-world.
@@ -180,7 +181,7 @@ The agent learns that a 124-character instruction is hidden on page 1, in invisi
 
 | Command | Does |
 |---|---|
-| `perlecta analyze FILE [--json] [--corpus v1]` | analyzes a file and prints the report, revealed excerpts included; `--json` prints the raw report |
+| `perlecta analyze FILE [--format auto\|csv] [--json] [--corpus v1]` | analyzes a file and prints the report, revealed excerpts included; `--format csv` reads a batch of lines; `--json` prints the raw report |
 | `perlecta mcp --root DIR [--root DIR ...]` | runs the MCP server over stdio |
 | `perlecta serve [--host 127.0.0.1] [--port 8123]` | runs the stateless HTTP service (extra `service`) |
 | `perlecta --version` | prints the version |
@@ -234,6 +235,38 @@ docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
 
 The container is the reference confinement: resource limits inside the subprocess do not cap the number of processes, and macOS refuses any finite memory limit.
 
+## Batches of lines (CSV)
+
+Messages that travel through a queue or a stream are read by no human. If one of their free-text fields reaches an AI agent, it can carry an injection. Perlecta analyzes a batch of CSV lines and reports the **line and column** of each anomaly:
+
+```bash
+perlecta analyze readings.csv --format csv
+```
+
+A CSV file has no signature, so this format is never guessed: ask for it with `--format csv`, `format="csv"` in MCP, or `type_mime="text/csv"` in Python. In the command line and in MCP, a file whose signature says otherwise (PDF, Word, email) is refused.
+
+**Perlecta never connects to a broker.** Your own consumer calls it, for example between a Kafka poll and the agent:
+
+```python
+from perlecta import analyser_confine
+
+
+def batch_is_flagged(messages: list[bytes]) -> bool:
+    """True if the batch must be set aside for a human, unread by the agent."""
+    try:
+        report = analyser_confine(b"\n".join(messages), type_mime="text/csv")
+    except Exception:
+        return True  # a failure means unverified
+    unverified = report.tronque or any(d.nom == "*" for d in report.detecteurs_ignores)
+    return unverified or bool(report.anomalies)
+```
+
+- **Send batches, not single messages.** Each analysis starts a confined subprocess, which costs far more than reading a line. Keep a batch to a few MiB: beyond that, the time cap can cut the analysis short, and the report says so.
+- **Line numbers** count physical lines from 1, header and empty lines included. With one message per line, the line number is the rank of the message in the batch.
+- **An unclosed quote** merges the lines that follow it into one field. They are still analyzed, but reported at the position of that field.
+- **The separator** (`,` `;` tab or `|`) is the most frequent one on the first non-empty line.
+- **A strict schema comes first.** Perlecta does not check types, ranges, replayed messages or spreadsheet formulas. If no field is free text, a schema is enough.
+
 ## What Perlecta detects
 
 | Code | Severity | Formats | Reveals |
@@ -258,11 +291,13 @@ The container is the reference confinement: resource limits inside the subproces
 | `PDF_TEXTE_EFFACE` | minor | PDF | text shown on the page that an empty `ActualText` removes from extraction, as done for line numbers and watermarks; reported once per page |
 | `PDF_REMPLACEMENT_NON_VERIFIE` | minor | PDF | an instruction in an `ActualText` that cannot be compared with the page: a drawing, an image, or a font whose decoding is uncertain |
 | `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
-| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
-| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, email, Word | words that mix writing systems, such as Latin and Cyrillic |
+| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
+| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word | words that mix writing systems, such as Latin and Cyrillic |
 | `META_INSTRUCTION` | minor | PDF, Word | metadata written as an instruction, or addressed to an automated reader |
+| `CHAMP_INSTRUCTION` | minor | CSV | a field written as an instruction; an ordinary comment can look like one, so this is a signal, not proof of an attack |
+| `CONTROLE_TERMINAL` | minor | CSV | terminal control characters in a field, which can hide or erase text on display, shown as `[U+001B]` |
 
-Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
+Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. `text/csv` is only used on request. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
 
 ## The report
 
@@ -329,6 +364,7 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **SVG.** Text is compared with the page and with the color of the shapes painted before it, wherever they are; a gradient, a pattern or an image makes the background unknown. Position is judged on the start of the text. XML entities are never resolved: a style carried by an entity sets `tronque`.
 - **Markdown.** Code blocks and code spans are shown to the reader, so the HTML they contain is not analyzed. Some renderers drop styles and would display text reported here.
 - **Word.** Inserted revisions not yet accepted are displayed by Word and are not reported; deleted ones are. Frames outside the printable area are not analyzed.
+- **CSV.** An instruction split across several columns, or worded outside the patterns of the corpus, is not reported.
 - **Out of scope.** XLSX, images, and steganography in any format.
 
 ## Development

@@ -13,12 +13,15 @@ Gravite mineure : c'est un signal.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from perlecta.contrat import Anomalie, Emplacement
+from perlecta.detection._csv import cellules
 from perlecta.detection._texte import PartieTexte, parties_texte, types_textuels
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.reglage import Corpus
+from perlecta.typage import TYPE_CSV
 
 CODE = "CAR_INVISIBLES"
 _CONTEXTE = 24
@@ -29,12 +32,13 @@ def _point(valeur: str) -> int:
     return int(valeur.removeprefix("U+"), 16)
 
 
-def _table(corpus: Corpus) -> dict[int, tuple[str, str]]:
-    cle = "car_invisibles.table"
+def table_caracteres(corpus: Corpus, liste: str) -> dict[int, tuple[str, str]]:
+    """Les points de code d'une liste du corpus, avec leur classe et leur libelle."""
+    cle = f"{liste}.table"
     table: dict[int, tuple[str, str]] | None = corpus.donnees.get(cle)
     if table is None:
         table = {}
-        for entree in corpus.liste("caracteres_invisibles"):
+        for entree in corpus.liste(liste):
             try:
                 for point in range(_point(entree["de"]), _point(entree["a"]) + 1):
                     table[point] = (str(entree["classe"]), str(entree.get("libelle", "")))
@@ -75,13 +79,52 @@ def _analyser_partie(
     return par_classe, par_point, extraits
 
 
+def anomalies_csv(
+    contexte: Contexte, code: str, table: dict[int, tuple[str, str]], minimum: int
+) -> list[Anomalie]:
+    """Les caracteres d'une table dans un lot CSV : une anomalie par cellule."""
+    if not table:
+        return []
+    present = re.compile("[" + "".join(re.escape(chr(p)) for p in table) + "]")
+    anomalies: list[Anomalie] = []
+    for cellule in cellules(contexte):
+        if not present.search(cellule.texte):
+            continue
+        partie = PartieTexte("cellule", None, cellule.texte)
+        par_classe, par_point, extraits = _analyser_partie(partie, table)
+        total = sum(par_classe.values())
+        if total < max(1, minimum):
+            continue
+        anomalies.append(
+            Anomalie(
+                code=code,
+                gravite=contexte.corpus.gravite(code),
+                emplacement=cellule.emplacement,
+                extrait=contexte.extrait(" … ".join(extraits)),
+                mesure={
+                    **cellule.mesure,
+                    "total": total,
+                    "par_classe": par_classe,
+                    "points_de_code": par_point,
+                },
+                explication=contexte.corpus.explication(code),
+            )
+        )
+        if len(anomalies) >= contexte.corpus.plafonds.anomalies_max:
+            contexte.tronque = True
+            break
+    return anomalies
+
+
 class CaracteresInvisibles:
     nom: str = CODE
-    types: tuple[str, ...] = types_textuels()
+    types: tuple[str, ...] = (*types_textuels(), TYPE_CSV)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
-        table = _table(contexte.corpus)
+        table = table_caracteres(contexte.corpus, "caracteres_invisibles")
         minimum = int(contexte.corpus.seuil("caracteres_invisibles_min"))
+        if contexte.type_detecte == TYPE_CSV:
+            return anomalies_csv(contexte, CODE, table, minimum)
         anomalies: list[Anomalie] = []
         for partie in parties_texte(contexte):
             par_classe, par_point, extraits = _analyser_partie(partie, table)

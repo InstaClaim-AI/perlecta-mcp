@@ -11,7 +11,7 @@ rapport = analyser_confine(source, type_mime=None, version_corpus="v1")  # -> Ra
 rapport = analyser(source, type_mime=None, version_corpus="v1")  # -> Rapport
 ```
 
-`source` accepte un chemin, des octets ou un flux binaire. `type_mime` force le type ; par défaut il est détecté par signature, jamais par extension.
+`source` accepte un chemin, des octets ou un flux binaire. `type_mime` force le type ; par défaut il est détecté par signature, jamais par extension. `text/csv` n'est jamais détecté : un lot de lignes CSV se demande par `type_mime="text/csv"`.
 
 **Appelez `analyser_confine`.** Elle exécute l'analyse dans un sous-processus avec limites de mémoire, de temps processeur, de descripteurs et d'écriture, sans environnement hérité. `analyser` n'est exposée que pour les appelants qui confinent déjà eux-mêmes.
 
@@ -50,7 +50,7 @@ Les motifs d'ignorance commencent par une forme stable : `type non pris en charg
 | `mesure` | `dict` | la preuve numérique, propre à chaque code, voir ci-dessous |
 | `explication` | `str` | une phrase factuelle issue du corpus |
 
-`emplacement.rectangle` est exprimé dans l'espace utilisateur de la page, en points, sous la forme `(x0, y0, x1, y1)`. `emplacement.partie` nomme la page, la partie MIME, le composant d'archive ou la source de métadonnée. `position_flux` est l'index de l'opérateur dans le flux de contenu de la page, ou celui du paragraphe dans un document Word.
+`emplacement.rectangle` est exprimé dans l'espace utilisateur de la page, en points, sous la forme `(x0, y0, x1, y1)`. `emplacement.partie` nomme la page, la partie MIME, le composant d'archive ou la source de métadonnée. `position_flux` est l'index de l'opérateur dans le flux de contenu de la page, celui du paragraphe dans un document Word, ou le numéro de ligne dans un lot CSV.
 
 ### L'extrait est une donnée hostile
 
@@ -61,7 +61,7 @@ Ce texte a été écrit par un attaquant pour agir sur un lecteur automatique. C
 - Ne l'insérez jamais dans un gabarit sans échappement.
 - Ne le journalisez pas dans un système qui le réinjecterait dans un traitement automatique.
 
-Pour `CAR_INVISIBLES`, les caractères invisibles sont rendus visibles dans l'extrait par leur notation `[U+200B]` ; les points de code exacts sont dans la mesure.
+Pour `CAR_INVISIBLES` et `CONTROLE_TERMINAL`, ces caractères sont rendus visibles dans l'extrait par leur notation `[U+200B]` ; les points de code exacts sont dans la mesure.
 
 ## Codes d'anomalie
 
@@ -81,9 +81,11 @@ Pour `CAR_INVISIBLES`, les caractères invisibles sont rendus visibles dans l'ex
 | `PDF_ACTION_AUTOMATIQUE` | majeure | PDF | implémenté | `type_action`, `declencheur` |
 | `PDF_LIEN_CLIQUABLE` | mineure | PDF | implémenté | `type_action`, `declencheur` |
 | `PDF_DIVERGENCE_RENDU` | majeure | PDF | implémenté, optionnel, extra `rendu` | `mots_couche_texte`, `mots_absents_du_rendu`, `taux`, `seuil`, `dpi`, `langues`, `tesseract` |
-| `CAR_INVISIBLES` | mineure | PDF, texte, HTML, SVG, Markdown, courriel, Word | implémenté | `total`, `par_classe`, `points_de_code` |
+| `CAR_INVISIBLES` | mineure | PDF, texte, HTML, SVG, Markdown, CSV, courriel, Word | implémenté | `total`, `par_classe`, `points_de_code` ; `ligne`, `colonne` pour un CSV |
 | `META_INSTRUCTION` | mineure | PDF, Word | implémenté | `champ`, `motifs` |
-| `HOMOGLYPHES` | mineure | PDF, texte, HTML, SVG, Markdown, courriel, Word | implémenté | `mots`, `exemples` |
+| `HOMOGLYPHES` | mineure | PDF, texte, HTML, SVG, Markdown, CSV, courriel, Word | implémenté | `mots`, `exemples` ; `ligne`, `colonne` pour un CSV |
+| `CHAMP_INSTRUCTION` | mineure | CSV | implémenté | `ligne`, `colonne`, `motifs` |
+| `CONTROLE_TERMINAL` | mineure | CSV | implémenté | `ligne`, `colonne`, `total`, `par_classe`, `points_de_code` |
 | `DOCX_TEXTE_MASQUE` | majeure | Word | implémenté | `procede` (`vanish`, `web_hidden`, `couleur_fond`, `taille`, `revision_supprimee`, `code_champ`, `commentaire`) et son détail |
 | `EML_CONTENU_MASQUE` | majeure | courriel | implémenté | `procede` (`display_none`, `visibility_hidden`, `attribut_hidden`, `opacite_nulle`, `taille_nulle`, `mso_hide`, `preentete`, `largeur_nulle`, `echelle_nulle`, `rognage`, `hors_ecran`, `retrait_negatif`, `couleur_fond`, `divergence_alternatives`) et son détail : `balise`, et pour un procédé mesuré `valeur` et `seuil` ; `blocs` et `mots` pour une consigne découpée en libellés courts |
 | `EML_DIVERGENCE_PARTIES` | mineure | courriel | implémenté, une par nature d'écart et par couple de versions | `nature` (`jour`, `date`, `heure`, `montant`, `compte_bancaire`, `adresse_web`, `adresse_courriel`, `phrase`), `ecarts` (leur nombre) |
@@ -92,6 +94,8 @@ Pour `CAR_INVISIBLES`, les caractères invisibles sont rendus visibles dans l'ex
 | `HTML_TEXTE_ACCESSIBILITE` | mineure | courriel, HTML, SVG, Markdown | implémenté, une par partie | `blocs`, `mots` |
 
 Types détectés par signature : `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, `application/zip` (un document Word est une archive ; une archive sans `word/document.xml` est écartée avec ce motif). Markdown n'a pas de signature : un texte UTF-8 est lu comme du Markdown s'il porte un titre, un bloc de code, un lien ou une balise HTML. Avant l'ajout de ces trois types, ces fichiers étaient rapportés en `text/plain` : un intégrateur qui filtre sur cette valeur doit les ajouter.
+
+Dans un lot CSV, chaque cellule touchée donne une anomalie. `ligne` compte les lignes physiques depuis 1, en-tête et lignes vides comprises ; `colonne` compte depuis 1. Le nom de la colonne n'est pas rapporté : il vient du document. `CHAMP_INSTRUCTION` compare chaque champ aux motifs de `META_INSTRUCTION` : un motif déclaré suffisant au corpus signale seul, les autres doivent être au moins deux.
 
 Les détecteurs PDF se répartissent les segments par ordre de précédence — rendu invisible, calque, hors page, taille, couleur, occultation — et un même segment n'est signalé que par un seul d'entre eux. `PDF_DIVERGENCE_RENDU` ne compare au rendu que le texte qu'aucun autre détecteur n'a retenu.
 
@@ -141,6 +145,7 @@ Un plafond atteint **tronque et rapporte**. Aucun plafond ne provoque d'exceptio
 - **SVG.** Un texte est comparé à la page et à la couleur des formes peintes avant lui, où qu'elles soient ; un dégradé, un motif ou une image rend le fond inconnu. La position se juge sur le début du texte. Les entités XML ne sont jamais résolues : un style porté par une entité met `tronque` à vrai.
 - **Markdown.** Le code, en bloc ou en ligne, est montré au lecteur : le HTML qu'il contient n'est pas analysé. Certains moteurs de rendu retirent les styles et afficheraient un texte signalé ici.
 - **Word.** Les révisions insérées non acceptées sont affichées par Word et ne sont pas signalées ; seules les suppressions le sont. Les cadres hors zone imprimable ne sont pas analysés.
+- **CSV.** Un guillemet jamais fermé réunit la suite du lot dans une seule cellule : elle est lue, mais signalée à la position de cette cellule. Une instruction répartie sur plusieurs colonnes n'est pas signalée. Le contrôle des types, des valeurs, du rejeu et des formules de tableur relève d'un schéma, pas de Perlecta.
 - **Hors périmètre.** XLSX, images, et la stéganographie à tout format.
 
 ## Intégration

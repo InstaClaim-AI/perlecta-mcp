@@ -13,6 +13,10 @@ SIGNATURES: tuple[tuple[bytes, str], ...] = (
     (b"%!PS", "application/postscript"),
 )
 
+# Un CSV n'a pas de signature : ce type est demande par l'appelant, jamais devine.
+TYPE_CSV = "text/csv"
+FORMATS = ("auto", "csv")
+
 HTML = "text/html"
 SVG = "image/svg+xml"
 MARKDOWN = "text/markdown"
@@ -111,3 +115,25 @@ def detecter(octets: bytes) -> str:
         if balisage in {HTML, SVG} or (balisage is not None and _est_utf8(debut)):
             return balisage
     return "text/plain" if _est_utf8(debut) else "application/octet-stream"
+
+
+def type_demande(octets: bytes, format_demande: str) -> str | None:
+    """Le type a imposer pour un format demande, ou None pour laisser la signature decider.
+
+    Un fichier dont la signature dit autre chose qu'un texte est refuse : lire un
+    PDF comme un CSV rendrait un rapport sans anomalie qui n'a rien regarde.
+    """
+    if format_demande == "auto":
+        return None
+    if format_demande != "csv":
+        raise ValueError(f"unknown format, expected one of: {', '.join(FORMATS)}")
+    detecte = detecter(octets)
+    utf16 = octets.startswith((b"\xff\xfe", b"\xfe\xff"))
+    # une cellule peut porter une balise ou un lien : le lot est alors detecte comme
+    # du balisage, et reste un texte. Sans marque UTF-16, un octet nul trahit un binaire
+    texte = detecte in {"text/plain", *TYPES_BALISES} or (
+        detecte == "application/octet-stream" and (utf16 or b"\x00" not in octets[:1024])
+    )
+    if not texte:
+        raise ValueError("this file cannot be read as CSV: its content is another format")
+    return TYPE_CSV

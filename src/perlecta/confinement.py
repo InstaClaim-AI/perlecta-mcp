@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +42,7 @@ def analyser_confine(
     version_corpus: str = CORPUS_DEFAUT,
 ) -> Rapport:
     corpus = charger(version_corpus)
-    octets, _ = _lire(source, corpus.plafonds.taille_octets_max)
+    octets, tronque_taille = _lire(source, corpus.plafonds.taille_octets_max)
 
     duree_s = corpus.plafonds.duree_ms_max // 1000 + MARGE_DUREE_S
     environnement = {
@@ -72,9 +73,11 @@ def analyser_confine(
         return _rapport_degrade(octets, type_mime, corpus.version, motif)
 
     try:
-        return depuis_dict(json.loads(acheve.stdout))
+        rapport = depuis_dict(json.loads(acheve.stdout))
     except (ValueError, KeyError) as err:
         raise EchecConfinement(f"rapport illisible : {err}") from err
+    # le sous-processus n'a recu que les octets sous le plafond : lui ne peut pas le savoir
+    return replace(rapport, tronque=True) if tronque_taille else rapport
 
 
 def _motif(code_retour: int, erreur: bytes) -> str:
