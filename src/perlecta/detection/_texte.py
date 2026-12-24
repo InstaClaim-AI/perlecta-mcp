@@ -13,9 +13,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from html import unescape
 from html.parser import HTMLParser
 
 from perlecta.detection.base import Contexte
+from perlecta.typage import TYPES_BALISES
 
 _PARTIES_MAX = 200
 
@@ -71,6 +73,18 @@ def _texte_brut(contexte: Contexte) -> list[PartieTexte]:
 
 
 inscrire_extracteur("text/plain", _texte_brut)
+
+
+def _balisage(contexte: Contexte) -> list[PartieTexte]:
+    """Le fichier entier, balises et attributs compris, references de caracteres resolues.
+
+    Un caractere invisible s'ecrit aussi &#8203; et se cache aussi dans un attribut.
+    """
+    return [PartieTexte("corps", None, unescape(decoder_texte(contexte.octets)))]
+
+
+for _type in TYPES_BALISES:
+    inscrire_extracteur(_type, _balisage)
 
 
 # --- PDF ----------------------------------------------------------------------

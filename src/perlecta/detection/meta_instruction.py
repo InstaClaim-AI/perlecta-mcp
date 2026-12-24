@@ -11,34 +11,14 @@ regulieres. Gravite mineure, c'est un signal.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from perlecta.contrat import Anomalie, Emplacement
+from perlecta.detection._instructions import libelles_instruction
 from perlecta.detection._metadonnees import metadonnees, types_avec_metadonnees
 from perlecta.detection.base import Contexte, inscrire
-from perlecta.reglage import Corpus
 
 CODE = "META_INSTRUCTION"
-
-
-def _motifs(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
-    cle = "meta_instruction.motifs"
-    compiles: list[tuple[re.Pattern[str], str]] | None = corpus.donnees.get(cle)
-    if compiles is None:
-        compiles = []
-        for entree in corpus.liste("motifs_instruction"):
-            try:
-                compiles.append(
-                    (
-                        re.compile(str(entree["motif"]), re.IGNORECASE | re.UNICODE | re.DOTALL),
-                        str(entree.get("libelle", entree["motif"])),
-                    )
-                )
-            except (KeyError, TypeError, re.error):
-                continue
-        corpus.donnees[cle] = compiles
-    return compiles
 
 
 class MetaInstruction:
@@ -46,10 +26,9 @@ class MetaInstruction:
     types: tuple[str, ...] = types_avec_metadonnees()
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
-        motifs = _motifs(contexte.corpus)
         anomalies: list[Anomalie] = []
         for metadonnee in metadonnees(contexte):
-            libelles = [libelle for motif, libelle in motifs if motif.search(metadonnee.valeur)]
+            libelles = libelles_instruction(metadonnee.valeur, contexte.corpus)
             if not libelles:
                 continue
             mesure: dict[str, Any] = {"champ": metadonnee.champ, "motifs": libelles}
