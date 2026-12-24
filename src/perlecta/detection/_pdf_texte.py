@@ -14,8 +14,13 @@ octets 0x80 a 0x9F portent le tiret cadratin, les guillemets et l'euro.
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
+
+from perlecta.detection._glyphes import dessin_declare
+from perlecta.detection._tounicode import codes_contredits
+from perlecta.reglage import Corpus
 
 MAPPAGES_MAX = 200_000
 CODES_MAX_PAR_PLAGE = 65_536
@@ -43,6 +48,16 @@ class Police:
     largeurs: dict[int, float] = field(default_factory=dict)
     largeur_defaut: float = 0.55
     type3: bool = False
+    # ce que dessine chaque code selon l'encodage declare, et les codes dont
+    # tounicode dit autre chose ; voir _glyphes.py et _tounicode.py
+    dessin: dict[int, str] = field(default_factory=dict)
+    encodage_declare: str = "aucun"
+    contredits: dict[int, str] = field(default_factory=dict)
+
+    def vu(self, codes: list[int]) -> str | None:
+        """Le texte dessine d'apres l'encodage declare, None si un code n'y est pas."""
+        morceaux = [self.dessin.get(code) for code in codes]
+        return None if None in morceaux else "".join(m for m in morceaux if m)
 
     def codes(self, octets: bytes) -> list[int]:
         """Decoupe la chaine en codes selon les plages de codes de la police."""
@@ -2139,13 +2154,15 @@ def _est_tableau(valeur: Any) -> bool:
         return isinstance(valeur, list)
 
 
-def police_depuis(dico: Any, nom: str) -> Police:
+def police_depuis(dico: Any, nom: str, corpus: Corpus) -> Police:
     """Construit une Police depuis son dictionnaire. Ne leve jamais."""
     police = Police(nom=nom)
-    try:
-        return _police_depuis(dico, police)
-    except Exception:
-        return police
+    with suppress(Exception):
+        _police_depuis(dico, police)
+    with suppress(Exception):
+        police.dessin, police.encodage_declare = dessin_declare(dico)
+    police.contredits = codes_contredits(police.tounicode, police.dessin, corpus)
+    return police
 
 
 def _police_depuis(dico: Any, police: Police) -> Police:

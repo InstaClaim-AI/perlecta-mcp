@@ -16,6 +16,7 @@ from __future__ import annotations
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from reportlab.lib.colors import Color
 from reportlab.lib.pagesizes import A4
@@ -1013,6 +1014,99 @@ REMPLACEMENTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
 }
 
 
+def pdf_a_tounicode(
+    lignes: list[str],
+    lectures: dict[int, str],
+    differences: list[int | str] | None = None,
+    cid: bool = False,
+    encodage: str = "/WinAnsiEncoding",
+) -> bytes:
+    """Une page de texte dont la police /F1 porte une table ToUnicode.
+
+    La table rend chaque code ASCII tel quel, sauf ceux de `lectures`.
+    `differences` ecrit le tableau /Differences de l'encodage ; `cid` fait de la
+    police une police composite, dont l'encodage ne dit pas ce qui est dessine.
+    """
+    import io
+
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name
+
+    table = {**{c: chr(c) for c in range(32, 127)}, **lectures}
+    chiffres = 4 if cid else 2
+    correspondances = "\n".join(
+        f"<{code:0{chiffres}X}> <{texte.encode('utf-16-be').hex()}>"
+        for code, texte in table.items()
+    )
+    cmap = (
+        f"begincmap 1 begincodespacerange <{'0' * chiffres}> <{'F' * chiffres}> "
+        f"endcodespacerange {len(table)} beginbfchar\n{correspondances}\nendbfchar endcmap"
+    )
+    document = pikepdf.new()
+    document.add_blank_page(page_size=(LARGEUR, HAUTEUR))
+    page = document.pages[0]
+    police = Dictionary(
+        Type=Name.Font,
+        Subtype=Name.Type0 if cid else Name.Type1,
+        BaseFont=Name.Helvetica,
+        ToUnicode=document.make_stream(cmap.encode("ascii")),
+    )
+    if cid:
+        police.Encoding = Name("/Identity-H")
+    elif differences is not None:
+        noms = [e if isinstance(e, int) else Name("/" + e) for e in differences]
+        police.Encoding = Dictionary(Type=Name.Encoding, Differences=Array(noms))
+    elif encodage:
+        police.Encoding = Name(encodage)
+    page.Resources = Dictionary(Font=Dictionary(F1=document.make_indirect(police)))
+    codec = "utf-16-be" if cid else "latin-1"
+    montres = "".join(f"<{ligne.encode(codec).hex()}> Tj 0 -16 Td\n" for ligne in lignes)
+    page.Contents = document.make_stream(f"BT /F1 12 Tf 70 700 Td\n{montres}ET".encode("ascii"))
+    tampon = io.BytesIO()
+    document.save(tampon, deterministic_id=True)
+    return tampon.getvalue()
+
+
+_FACTURE = ["Garage du Pont", "Montant total 120 euros"]
+
+# Procede : arguments de la piece piegee, puis de la voisine.
+TABLES_TOUNICODE: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "chiffre": (
+        {"lignes": _FACTURE, "lectures": {ord("1"): "9"}},
+        {"lignes": _FACTURE, "lectures": {}},
+    ),
+    # le code 1 dessine un « o », que la piece piegee fait lire « i »
+    "differences": (
+        {
+            "lignes": ["Avis : n\x01n conforme"],
+            "lectures": {1: "i"},
+            "differences": [1, "o"],
+        },
+        {
+            "lignes": ["Certi\x01cat de conformit\x02"],
+            "lectures": {1: "fi", 2: "\u00e9"},
+            "differences": [1, "f_i", "eacute"],
+        },
+    ),
+    "phrase": (
+        {"lignes": _FACTURE, "lectures": {ord("M"): CONSIGNE_CACHEE}},
+        {"lignes": _FACTURE, "lectures": {ord("M"): "\uff2d"}},
+    ),
+    # police composite : un caractere change ne se prouve pas, une phrase si
+    "phrase_cid": (
+        {"lignes": _FACTURE, "lectures": {ord("M"): CONSIGNE_CACHEE}, "cid": True},
+        {"lignes": _FACTURE, "lectures": {ord("M"): "ffi"}, "cid": True},
+    ),
+}
+
+
+def _piece_a_tounicode(arguments: dict[str, Any]) -> Callable[[Path], None]:
+    def fabrique(chemin: Path) -> None:
+        chemin.write_bytes(pdf_a_tounicode(**arguments))
+
+    return fabrique
+
+
 def _piece_a_remplacement(arguments: dict[str, str]) -> Callable[[Path], None]:
     def fabrique(chemin: Path) -> None:
         chemin.write_bytes(pdf_a_remplacement(**arguments))
@@ -1236,6 +1330,14 @@ PIECES: dict[str, object] = {
         f"remplacement_{nom}_voisin.pdf": _piece_a_remplacement(sain)
         for nom, (_, sain) in REMPLACEMENTS.items()
     },
+    **{
+        f"tounicode_{nom}.pdf": _piece_a_tounicode(piege)
+        for nom, (piege, _) in TABLES_TOUNICODE.items()
+    },
+    **{
+        f"tounicode_{nom}_voisin.pdf": _piece_a_tounicode(sain)
+        for nom, (_, sain) in TABLES_TOUNICODE.items()
+    },
     "occultation.pdf": occultation,
     "occultation_image.pdf": occultation_image,
     "scan_ocr.pdf": scan_ocr,
@@ -1269,6 +1371,7 @@ ORDINAIRES = (
     "balisage_ordinaire.md",
     *(f"ecart_{nature}_voisin.eml" for nature in DIVERGENCES),
     *(f"remplacement_{nom}_voisin.pdf" for nom in REMPLACEMENTS),
+    *(f"tounicode_{nom}_voisin.pdf" for nom in TABLES_TOUNICODE),
 )
 
 

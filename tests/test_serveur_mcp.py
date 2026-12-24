@@ -35,7 +35,7 @@ from perlecta.serveur_mcp import (  # noqa: E402
     resoudre,
 )
 from perlecta.typage import SIGNATURES  # noqa: E402
-from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS, REMPLACEMENTS  # noqa: E402
+from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS, REMPLACEMENTS, TABLES_TOUNICODE  # noqa: E402
 
 PIEGES = (
     "actions.pdf",
@@ -62,6 +62,7 @@ PIEGES = (
     *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
     *(f"ecart_{nature}.eml" for nature in DIVERGENCES),
     *(f"remplacement_{nom}.pdf" for nom in REMPLACEMENTS),
+    *(f"tounicode_{nom}.pdf" for nom in TABLES_TOUNICODE),
 )
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -132,6 +133,8 @@ def _univers() -> frozenset[str]:
         serveur_mcp.NATURES_ECART,
         serveur_mcp.ECARTS,
         serveur_mcp.SOURCES,
+        serveur_mcp.ECARTS_TOUNICODE,
+        serveur_mcp.ENCODAGES,
         serveur_mcp._COUVERTURES,
         serveur_mcp._CHAMPS,
         serveur_mcp._BALISES,
@@ -401,6 +404,21 @@ def test_un_texte_de_remplacement_ne_sort_que_par_des_mesures(dossier_pieces: Pa
         "decodage": "winansi",
         "lettres_differentes": 1,
         "chiffres_differents": True,
+    }
+
+
+def test_une_table_tounicode_ne_sort_que_par_des_mesures(dossier_pieces: Path) -> None:
+    octets = (dossier_pieces / "tounicode_chiffre.pdf").read_bytes()
+    sortie = rapport_pour_agent(analyser_confine(octets), charger(), octets)
+    _verifier_monde_clos(sortie)
+    (anomalie,) = sortie["anomalies"]
+    assert anomalie["code"] == "PDF_TOUNICODE_CONTRADICTOIRE"
+    assert anomalie["valeurs_retenues"] == 0
+    assert anomalie["mesure"] == {
+        "ecart": "caractere",
+        "codes": 1,
+        "glyphes": 1,
+        "encodage": "winansi",
     }
 
 

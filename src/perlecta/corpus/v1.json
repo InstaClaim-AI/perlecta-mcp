@@ -36,7 +36,9 @@
     "remplacement_lettres_min": 3,
     "remplacement_part_min": 0.6,
     "remplacement_formule_lettres_min": 6,
-    "remplacement_rapport_glyphes_min": 3
+    "remplacement_rapport_glyphes_min": 3,
+    "tounicode_phrase_lettres_min": 7,
+    "tounicode_mot_lettres_min": 25
   },
   "codes": {
     "PDF_RENDU_INVISIBLE": {
@@ -66,6 +68,10 @@
     "PDF_TEXTE_REMPLACEMENT": {
       "gravite": "majeure",
       "explication": "Un texte de remplacement (ActualText) contredit ce que la page dessine : un extracteur de texte lit autre chose que ce que voit le lecteur."
+    },
+    "PDF_TOUNICODE_CONTRADICTOIRE": {
+      "gravite": "majeure",
+      "explication": "La table ToUnicode d'une police contredit les glyphes qu'elle dessine : un extracteur de texte lit un autre caractere, ou une phrase, la ou le lecteur voit une lettre ou un chiffre."
     },
     "PDF_TEXTE_EFFACE": {
       "gravite": "mineure",

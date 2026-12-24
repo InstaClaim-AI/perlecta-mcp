@@ -22,13 +22,12 @@ from itertools import chain
 from typing import Any
 
 from perlecta.contrat import Anomalie, Emplacement
+from perlecta.detection._comparaison import lisible, normaliser
 from perlecta.detection._instructions import libelles_instruction
-from perlecta.detection._pdf import _arrondir, analyse_pdf, attribuer, union
+from perlecta.detection._pdf import Segment, _arrondir, analyse_pdf, attribuer, union
 from perlecta.detection._remplacement import (
     Remplacement,
     difference,
-    lisible,
-    normaliser,
     remplacements_de_contenu,
     remplacements_de_structure,
 )
@@ -39,6 +38,13 @@ CODE_EFFACE = "PDF_TEXTE_EFFACE"
 CODE_NON_VERIFIE = "PDF_REMPLACEMENT_NON_VERIFIE"
 ECARTS = frozenset({"contredit", "rien_de_dessine"})
 SOURCES = frozenset({"contenu", "structure"})
+
+
+def _se_lit(segment: Segment) -> bool:
+    """Vrai si l'on sait ce que le segment dessine."""
+    if segment.texte_vu is not None:
+        return lisible(segment.texte_vu)
+    return segment.decodage_fiable and not segment.contredits and lisible(segment.texte)
 
 
 @dataclass(frozen=True)
@@ -54,7 +60,7 @@ def _juger(contexte: Contexte, r: Remplacement) -> _Constat | None:
     # un texte deja signale comme cache n'est pas vu ; seul, il sert de reference
     vus = [s for s in r.segments if attribuer(analyse, s, corpus) is None] or list(r.segments)
     pleins = [s for s in vus if not s.vide]
-    dessine = "".join(s.texte for s in pleins)
+    dessine = "".join(s.texte if s.texte_vu is None else s.texte_vu for s in pleins)
     mesure: dict[str, Any] = {
         "source": r.source,
         "caracteres_remplacement": len(r.texte),
@@ -66,7 +72,7 @@ def _juger(contexte: Contexte, r: Remplacement) -> _Constat | None:
             return None
         return _Constat(CODE, {"ecart": "rien_de_dessine", **mesure}, r.texte)
 
-    if pleins and all(s.decodage_fiable and lisible(s.texte) for s in pleins):
+    if pleins and all(_se_lit(s) for s in pleins):
         ecart = difference(r.texte, dessine, corpus)
         if ecart is None:
             return None
