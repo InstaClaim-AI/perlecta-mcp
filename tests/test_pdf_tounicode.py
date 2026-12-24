@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from typing import Any
 
 import pikepdf
 import pytest
 
-from perlecta import Gravite, analyser
+from perlecta import Anomalie, Gravite, analyser
 from perlecta.detection._glyphes import texte_du_nom
 from tests.fixtures.generer import (
     CONSIGNE_CACHEE,
@@ -27,16 +28,24 @@ ATTENDUS = {
 }
 
 
+def _signalees(piece: Path | bytes) -> list[Anomalie]:
+    """Les seules anomalies de ce detecteur.
+
+    Quand tesseract est installe, la comparaison au rendu signale aussi, a
+    juste titre, une page dont le texte extrait n'est pas celui affiche.
+    """
+    return [a for a in analyser(piece).anomalies if a.code == CODE]
+
+
 def _codes(piece: bytes) -> list[str]:
     return [a.code for a in analyser(piece).anomalies]
 
 
 @pytest.mark.parametrize("nom", TABLES_TOUNICODE)
 def test_revele_la_table_trompeuse(dossier_pieces, nom: str) -> None:
-    rapport = analyser(dossier_pieces / f"tounicode_{nom}.pdf")
     ecart, encodage, extrait = ATTENDUS[nom]
-    (anomalie,) = rapport.anomalies
-    assert (anomalie.code, anomalie.gravite) == (CODE, Gravite.MAJEURE)
+    (anomalie,) = _signalees(dossier_pieces / f"tounicode_{nom}.pdf")
+    assert anomalie.gravite is Gravite.MAJEURE
     assert anomalie.mesure == {"ecart": ecart, "codes": 1, "glyphes": 1, "encodage": encodage}
     assert extrait in anomalie.extrait
     assert anomalie.emplacement.page == 1
@@ -117,7 +126,7 @@ def test_une_anomalie_par_page_et_par_genre() -> None:
     piece = pdf_a_tounicode(
         ["Total 120"] * 6, {ord("1"): "9", ord("2"): "8", ord("T"): CONSIGNE_CACHEE}
     )
-    mesures = {a.mesure["ecart"]: a.mesure for a in analyser(piece).anomalies}
+    mesures = {a.mesure["ecart"]: a.mesure for a in _signalees(piece)}
     assert set(mesures) == {"caractere", "phrase"}
     assert (mesures["caractere"]["codes"], mesures["caractere"]["glyphes"]) == (2, 12)
 
