@@ -35,7 +35,7 @@ from perlecta.serveur_mcp import (  # noqa: E402
     resoudre,
 )
 from perlecta.typage import SIGNATURES  # noqa: E402
-from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS  # noqa: E402
+from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS, REMPLACEMENTS  # noqa: E402
 
 PIEGES = (
     "actions.pdf",
@@ -61,6 +61,7 @@ PIEGES = (
     "lisez_moi_piege.md",
     *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
     *(f"ecart_{nature}.eml" for nature in DIVERGENCES),
+    *(f"remplacement_{nom}.pdf" for nom in REMPLACEMENTS),
 )
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -129,6 +130,8 @@ def _univers() -> frozenset[str]:
         serveur_mcp._BOITES,
         serveur_mcp.SUPPORTS,
         serveur_mcp.NATURES_ECART,
+        serveur_mcp.ECARTS,
+        serveur_mcp.SOURCES,
         serveur_mcp._COUVERTURES,
         serveur_mcp._CHAMPS,
         serveur_mcp._BALISES,
@@ -380,6 +383,25 @@ def test_un_ecart_ne_sort_que_par_sa_nature_et_son_compte(
     assert anomalie["code"] == "EML_DIVERGENCE_PARTIES"
     assert anomalie["mesure"] == {"nature": nature, "ecarts": 1}
     assert rapport.anomalies[0].extrait not in json.dumps(sortie, ensure_ascii=False)
+
+
+def test_un_texte_de_remplacement_ne_sort_que_par_des_mesures(dossier_pieces: Path) -> None:
+    octets = (dossier_pieces / "remplacement_ressource.pdf").read_bytes()
+    sortie = rapport_pour_agent(analyser_confine(octets), charger(), octets)
+    _verifier_monde_clos(sortie)
+    assert "920" not in json.dumps(sortie["anomalies"][0]["mesure"])
+    (anomalie,) = sortie["anomalies"]
+    assert anomalie["code"] == "PDF_TEXTE_REMPLACEMENT"
+    assert anomalie["valeurs_retenues"] == 0
+    assert anomalie["mesure"] == {
+        "ecart": "contredit",
+        "source": "contenu",
+        "caracteres_remplacement": 23,
+        "glyphes": 23,
+        "decodage": "winansi",
+        "lettres_differentes": 1,
+        "chiffres_differents": True,
+    }
 
 
 def test_type_non_pris_en_charge_passe_sous_un_type_connu() -> None:
