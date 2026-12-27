@@ -470,6 +470,8 @@ _REGLES: dict[str, Regle] = {
     "auteur": _retenu,
     # data-* : le nom de l'attribut est ecrit par l'auteur du document
     "attribut": _retenu,
+    # le nom d'une balise meta, une cle de JSON-LD
+    "propriete": _retenu,
 }
 
 
