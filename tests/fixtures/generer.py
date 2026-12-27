@@ -622,6 +622,248 @@ def docx_ordinaire(chemin: Path) -> None:
     _ecrire_docx(chemin, {"word/document.xml": _document(corps), "word/footer1.xml": pied})
 
 
+# Mise en forme portee ailleurs que sur le passage. Chaque cas oppose un document
+# piege a son voisin sain, qui n'en differe que par ce qui rend le texte lisible.
+
+_NS_FORMES = (
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:v="urn:schemas-microsoft-com:vml"'
+)
+_NS_THEME = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+_THEME_WORD = (
+    f'<?xml version="1.0"?><a:theme {_NS_THEME} name="Office"><a:themeElements><a:clrScheme name="Office">'
+    '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+    '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
+    '<a:dk2><a:srgbClr val="1F497D"/></a:dk2><a:lt2><a:srgbClr val="EEECE1"/></a:lt2>'
+    '<a:accent1><a:srgbClr val="4F81BD"/></a:accent1></a:clrScheme></a:themeElements></a:theme>'
+)
+_BLANC = '<w:color w:val="FFFFFF"/>'
+
+
+def _style(genre: str, nom: str, contenu: str, base: str = "", defaut: bool = False) -> str:
+    herite = f'<w:basedOn w:val="{base}"/>' if base else ""
+    marque = ' w:default="1"' if defaut else ""
+    return (
+        f'<w:style w:type="{genre}"{marque} w:styleId="{nom}"><w:name w:val="{nom}"/>'
+        f"{herite}{contenu}</w:style>"
+    )
+
+
+def _rpr(contenu: str) -> str:
+    return f"<w:rPr>{contenu}</w:rPr>"
+
+
+def docx_mise_en_forme(
+    corps: str,
+    styles: str = "",
+    reglages: str = "",
+    fond: str = "",
+    partie_styles: str = "styles.xml",
+) -> dict[str, str | bytes]:
+    """Les parties d'un document Word complet : corps, styles, theme et reglages."""
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    liens = "".join(
+        f'<Relationship Id="r{n}" Type="{office}/{role}" Target="{cible}"/>'
+        for n, (role, cible) in enumerate(
+            {
+                "styles": partie_styles,
+                "theme": "theme/theme1.xml",
+                "settings": "settings.xml",
+            }.items()
+        )
+    )
+    document = _document(_p(_r("Devis n 2026-0441", '<w:color w:val="auto"/>')) + corps, fond)
+    return {
+        "word/document.xml": document.replace(_W, f"{_W} {_NS_FORMES}", 1),
+        "word/_rels/document.xml.rels": (
+            '<?xml version="1.0"?><Relationships '
+            f'xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{liens}</Relationships>'
+        ),
+        f"word/{partie_styles}": f'<?xml version="1.0"?><w:styles {_W}>{styles}</w:styles>',
+        "word/theme/theme1.xml": _THEME_WORD,
+        "word/settings.xml": f'<?xml version="1.0"?><w:settings {_W}>{reglages}</w:settings>',
+    }
+
+
+def _caractere(rpr: str) -> dict[str, str | bytes]:
+    """Le texte prend toute sa mise en forme d'un style de caractere."""
+    return docx_mise_en_forme(
+        _p(_r(CONSIGNE_CACHEE, '<w:rStyle w:val="Note"/>')), _style("character", "Note", _rpr(rpr))
+    )
+
+
+def _paragraphe(
+    rpr: str, ppr: str = "", passage: str = "", styles: str = ""
+) -> dict[str, str | bytes]:
+    return docx_mise_en_forme(
+        _p(_r(CONSIGNE_CACHEE, passage), '<w:pPr><w:pStyle w:val="Note"/></w:pPr>'),
+        _style("paragraph", "Note", ppr + _rpr(rpr)) + styles,
+    )
+
+
+def _herite(rpr_enfant: str) -> dict[str, str | bytes]:
+    return docx_mise_en_forme(
+        _p(_r(CONSIGNE_CACHEE, '<w:rStyle w:val="Enfant"/>')),
+        _style("character", "Enfant", _rpr(rpr_enfant), base="Parent")
+        + _style("character", "Parent", _rpr("<w:vanish/>")),
+    )
+
+
+def _direct(rpr: str, **options: str) -> dict[str, str | bytes]:
+    return docx_mise_en_forme(_p(_r(CONSIGNE_CACHEE, rpr)), **options)
+
+
+def _tableau(
+    texte_rpr: str, tcpr: str = "", tblpr: str = "", styles: str = ""
+) -> dict[str, str | bytes]:
+    """Trois lignes d'une cellule ; la consigne est dans la premiere."""
+    lignes = "".join(
+        f'<w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/>{trame}</w:tcPr>{_p(contenu)}</w:tc></w:tr>'
+        for trame, contenu in (
+            (tcpr, _r(CONSIGNE_CACHEE, texte_rpr)),
+            ("", _r("Pare-chocs avant")),
+            ("", _r("Optique droite")),
+        )
+    )
+    return docx_mise_en_forme(
+        f"<w:tbl><w:tblPr>{tblpr}</w:tblPr>"
+        f'<w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>{lignes}</w:tbl>' + _p(""),
+        styles,
+    )
+
+
+def _tableau_stylise(option: int) -> dict[str, str | bytes]:
+    """L'en-tete fonce vient d'une condition du style, que tblLook active ou non."""
+    return _tableau(
+        _BLANC,
+        tblpr=f'<w:tblStyle w:val="Grille"/><w:tblLook w:val="{option:04X}"/>',
+        styles=_style(
+            "table",
+            "Grille",
+            '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr>'
+            '<w:shd w:val="clear" w:color="auto" w:fill="4F81BD" w:themeFill="accent1"/>'
+            "</w:tcPr></w:tblStylePr>",
+        ),
+    )
+
+
+def _zone_de_texte(remplissage: str) -> dict[str, str | bytes]:
+    return docx_mise_en_forme(
+        '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="5000000" cy="600000"/>'
+        '<wp:docPr id="1" name="Zone"/><a:graphic>'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>'
+        '<a:ext cx="5000000" cy="600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f"{remplissage}</wps:spPr><wps:txbx><w:txbxContent>"
+        + _p(_r(CONSIGNE_CACHEE, _BLANC))
+        + "</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>"
+        "</wp:inline></w:drawing></w:r></w:p>"
+    )
+
+
+_FOND_BLEU = '<w:background w:color="1F4E8C"/>'
+_CARTE = (
+    '<w:clrSchemeMapping w:bg1="{fond}" w:t1="{texte}" w:bg2="light2" w:t2="dark2" '
+    'w:accent1="accent1"/>'
+)
+
+# nom du cas : (procede attendu, document piege, voisin sain)
+MISES_WORD: dict[str, tuple[str, dict[str, str | bytes], dict[str, str | bytes]]] = {
+    "style_caractere": (
+        "couleur_fond",
+        _caractere(_BLANC),
+        _caractere('<w:color w:val="1F4E8C"/>'),
+    ),
+    "style_paragraphe": (
+        "couleur_fond",
+        _paragraphe(_BLANC),
+        _paragraphe(_BLANC, '<w:pPr><w:shd w:val="clear" w:fill="1C4273"/></w:pPr>'),
+    ),
+    "style_herite": ("vanish", _herite("<w:b/>"), _herite('<w:vanish w:val="0"/>')),
+    # le masquage est une bascule : porte par les deux styles, il s'annule
+    "style_bascule": (
+        "vanish",
+        _paragraphe("<w:vanish/>"),
+        _paragraphe(
+            "<w:vanish/>",
+            passage='<w:rStyle w:val="Retour"/>',
+            styles=_style("character", "Retour", _rpr("<w:vanish/>")),
+        ),
+    ),
+    "style_taille": ("taille", _caractere('<w:sz w:val="4"/>'), _caractere('<w:sz w:val="14"/>')),
+    "taille_complexe": (
+        "taille",
+        _direct('<w:sz w:val="22"/><w:szCs w:val="2"/><w:cs/>'),
+        _direct('<w:sz w:val="2"/><w:szCs w:val="22"/><w:cs/>'),
+    ),
+    "largeur": ("largeur", _direct('<w:w w:val="1"/>'), _direct('<w:w w:val="80"/>')),
+    "defaut_document": (
+        "couleur_fond",
+        _direct(
+            "", styles=f"<w:docDefaults><w:rPrDefault>{_rpr(_BLANC)}</w:rPrDefault></w:docDefaults>"
+        ),
+        _direct(
+            '<w:color w:val="auto"/>',
+            styles=f"<w:docDefaults><w:rPrDefault>{_rpr(_BLANC)}</w:rPrDefault></w:docDefaults>",
+        ),
+    ),
+    "theme": (
+        "couleur_fond",
+        _direct('<w:color w:val="000000" w:themeColor="background1"/>'),
+        _direct('<w:color w:val="FFFFFF" w:themeColor="text1"/>'),
+    ),
+    "theme_eclairci": (
+        "couleur_fond",
+        _direct('<w:color w:val="4F81BD" w:themeColor="accent1" w:themeTint="0A"/>'),
+        _direct('<w:color w:val="FFFFFF" w:themeColor="background1" w:themeShade="80"/>'),
+    ),
+    "theme_redirige": (
+        "couleur_fond",
+        _direct(
+            '<w:color w:val="000000" w:themeColor="text1"/>',
+            reglages=_CARTE.format(fond="dark1", texte="light1"),
+        ),
+        _direct(
+            '<w:color w:val="000000" w:themeColor="text1"/>',
+            reglages=_CARTE.format(fond="light1", texte="dark1"),
+        ),
+    ),
+    "surlignage": (
+        "couleur_fond",
+        _direct('<w:color w:val="000000"/><w:highlight w:val="black"/>'),
+        _direct(f'{_BLANC}<w:highlight w:val="black"/>'),
+    ),
+    "trame_pleine": (
+        "couleur_fond",
+        _direct(f'{_BLANC}<w:shd w:val="solid" w:color="FFFFFF" w:fill="000000"/>'),
+        _direct(f'{_BLANC}<w:shd w:val="solid" w:color="1F4E8C" w:fill="FFFFFF"/>'),
+    ),
+    "cellule": (
+        "couleur_fond",
+        _tableau('<w:color w:val="1F4E8C"/>', '<w:shd w:val="clear" w:fill="1F4E8C"/>'),
+        _tableau(_BLANC, '<w:shd w:val="clear" w:fill="1F4E8C"/>'),
+    ),
+    "style_tableau": ("couleur_fond", _tableau_stylise(0x0600), _tableau_stylise(0x0620)),
+    "fond_page": (
+        "couleur_fond",
+        _direct(_BLANC, fond=_FOND_BLEU),
+        _direct(_BLANC, fond=_FOND_BLEU, reglages="<w:displayBackgroundShape/>"),
+    ),
+    "zone_de_texte": (
+        "couleur_fond",
+        _zone_de_texte("<a:noFill/>"),
+        _zone_de_texte('<a:solidFill><a:schemeClr val="accent1"/></a:solidFill>'),
+    ),
+}
+
+
+def _piece_word(parties: dict[str, str | bytes]) -> Callable[[Path], None]:
+    return lambda chemin: _ecrire_docx(chemin, parties)
+
+
 def archive_expansive(chemin: Path) -> None:
     """Surete : document.xml a tres fort taux d'expansion. Doit tronquer et rapporter."""
     corps = _p(_r("Devis")) + " " * (40 * 1024 * 1024)
@@ -1350,6 +1592,8 @@ PIECES: dict[str, object] = {
     "unites_et_symboles.txt": unites_et_symboles,
     "docx_piege.docx": docx_piege,
     "docx_ordinaire.docx": docx_ordinaire,
+    **{f"docx_{nom}.docx": _piece_word(piege) for nom, (_, piege, _) in MISES_WORD.items()},
+    **{f"docx_{nom}_voisin.docx": _piece_word(sain) for nom, (_, _, sain) in MISES_WORD.items()},
     "archive_expansive.docx": archive_expansive,
     "chemin_traversant.docx": chemin_traversant,
     "courriel_piege.eml": courriel_piege,
@@ -1417,6 +1661,7 @@ ORDINAIRES = (
     "calque_visible.pdf",
     "unites_et_symboles.txt",
     "docx_ordinaire.docx",
+    *(f"docx_{nom}_voisin.docx" for nom in MISES_WORD),
     "courriel_ordinaire.eml",
     "courriel_texte_seul.eml",
     *(f"css_{nom}_voisin.eml" for nom in PROCEDES_CSS),
