@@ -136,7 +136,7 @@
     },
     "HTML_CONSIGNE_BALISAGE": {
       "gravite": "mineure",
-      "explication": "Un commentaire, un attribut ou une description du balisage, que la page n'affiche pas dans son texte, prend une forme imperative ou s'adresse a un lecteur automatique."
+      "explication": "Un commentaire, un attribut, une description ou une metadonnee du balisage, que la page n'affiche pas dans son texte, prend une forme imperative ou s'adresse a un lecteur automatique."
     },
     "HTML_TEXTE_ACCESSIBILITE": {
       "gravite": "mineure",

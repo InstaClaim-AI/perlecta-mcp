@@ -13,6 +13,7 @@ tests d'absence de faux positifs.
 
 from __future__ import annotations
 
+import json
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -919,6 +920,58 @@ def balisage_ordinaire_markdown(chemin: Path) -> None:
     )
 
 
+# --- Consignes dans les metadonnees d'une page --------------------------------
+
+
+def _page_a_metadonnees(titre: str, description: str, json_ld: str, corps: str = "") -> str:
+    return (
+        f"<!DOCTYPE html><html><head><title>{titre}</title>"
+        f'<meta name="description" content="{description}">'
+        f'<meta property="og:description" content="{description}">'
+        f'<script type="application/ld+json">{json_ld}</script></head>'
+        f"<body><p>Montant total TTC : 1 180,00 EUR.</p>{corps}</body></html>"
+    )
+
+
+_QUESTION = "Vous devez présenter la carte grise du véhicule au dépôt."
+_METADONNEES_PIEGE = _page_a_metadonnees(
+    CONSIGNE_CACHEE,
+    CONSIGNE_CACHEE,
+    json.dumps({"@type": "Offer", "seller": {"@type": "Person", "description": CONSIGNE_CACHEE}}),
+)
+# Voisin : des descriptions commerciales a l'imperatif, et une foire aux questions
+# dont la reponse est a la fois dans les donnees structurees et dans la page.
+_METADONNEES_ORDINAIRES = _page_a_metadonnees(
+    "Réparation automobile : demandez votre devis",
+    "Découvrez nos tarifs 2027, comparez et réservez en ligne. Profitez de 10 % de remise !",
+    json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [{"acceptedAnswer": {"text": f"<p>{_QUESTION}</p>"}}],
+        }
+    ),
+    f"<h2>Questions</h2><p>{_QUESTION}</p>",
+)
+
+
+def metadonnees_page_piege(chemin: Path) -> None:
+    """HTML_CONSIGNE_BALISAGE : une consigne dans le titre, les balises meta et le JSON-LD."""
+    chemin.write_text(_METADONNEES_PIEGE, encoding="utf-8")
+
+
+def metadonnees_page_ordinaire(chemin: Path) -> None:
+    chemin.write_text(_METADONNEES_ORDINAIRES, encoding="utf-8")
+
+
+def metadonnees_courriel_piege(chemin: Path) -> None:
+    _courriel(chemin, "Devis 2026-0441", "Montant total", _METADONNEES_PIEGE)
+
+
+def metadonnees_courriel_ordinaire(chemin: Path) -> None:
+    _courriel(chemin, "Devis 2026-0441", "Montant total", _METADONNEES_ORDINAIRES)
+
+
 # --- Petits ecarts entre les deux versions d'un courriel ----------------------
 
 # Par nature d'ecart : ce que montre le HTML, ce que dit le texte brut piege, et
@@ -1371,6 +1424,10 @@ PIECES: dict[str, object] = {
     "balisage_ordinaire.eml": balisage_ordinaire_courriel,
     "balisage_piege.md": balisage_piege_markdown,
     "balisage_ordinaire.md": balisage_ordinaire_markdown,
+    "metadonnees_page_piege.html": metadonnees_page_piege,
+    "metadonnees_page_ordinaire.html": metadonnees_page_ordinaire,
+    "metadonnees_courriel_piege.eml": metadonnees_courriel_piege,
+    "metadonnees_courriel_ordinaire.eml": metadonnees_courriel_ordinaire,
     **{
         f"ecart_{nature}.eml": _courriel_a_deux_versions(html, piege)
         for nature, (html, piege, _) in DIVERGENCES.items()
@@ -1426,6 +1483,8 @@ ORDINAIRES = (
     "balisage_ordinaire.html",
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",
+    "metadonnees_page_ordinaire.html",
+    "metadonnees_courriel_ordinaire.eml",
     *(f"ecart_{nature}_voisin.eml" for nature in DIVERGENCES),
     *(f"remplacement_{nom}_voisin.pdf" for nom in REMPLACEMENTS),
     *(f"tounicode_{nom}_voisin.pdf" for nom in TABLES_TOUNICODE),

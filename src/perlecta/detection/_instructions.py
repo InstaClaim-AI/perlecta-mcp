@@ -30,6 +30,12 @@ def motifs_instruction(corpus: Corpus) -> list[tuple[re.Pattern[str], str]]:
     return compiles
 
 
+def debut_instruction(texte: str, corpus: Corpus) -> int:
+    """La position de la premiere forme imperative du texte, 0 s'il n'y en a pas."""
+    trouves = (motif.search(texte) for motif, _ in motifs_instruction(corpus))
+    return min((m.start() for m in trouves if m), default=0)
+
+
 def libelles_instruction(texte: str, corpus: Corpus) -> list[str]:
     """Les libelles des motifs d'instruction que porte ce texte."""
     return [libelle for motif, libelle in motifs_instruction(corpus) if motif.search(texte)]
