@@ -35,7 +35,13 @@ from perlecta.serveur_mcp import (  # noqa: E402
     resoudre,
 )
 from perlecta.typage import SIGNATURES  # noqa: E402
-from tests.fixtures.generer import DIVERGENCES, PROCEDES_CSS, REMPLACEMENTS, TABLES_TOUNICODE  # noqa: E402
+from tests.fixtures.generer import (
+    DIVERGENCES,
+    MISES_WORD,
+    PROCEDES_CSS,
+    REMPLACEMENTS,
+    TABLES_TOUNICODE,
+)  # noqa: E402
 
 PIEGES = (
     "actions.pdf",
@@ -60,6 +66,7 @@ PIEGES = (
     "image_piegee.svg",
     "lisez_moi_piege.md",
     *(f"css_{nom}.eml" for nom in PROCEDES_CSS),
+    *(f"docx_{nom}.docx" for nom in MISES_WORD),
     *(f"ecart_{nature}.eml" for nature in DIVERGENCES),
     *(f"remplacement_{nom}.pdf" for nom in REMPLACEMENTS),
     *(f"tounicode_{nom}.pdf" for nom in TABLES_TOUNICODE),

@@ -9,9 +9,12 @@ par le taux d'expansion du corpus et par le volume total deja lu.
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 import zipfile
 from dataclasses import dataclass, field
+from urllib.parse import unquote
+from xml.etree import ElementTree
 
 from perlecta.detection.base import Contexte, Indisponible
 
@@ -20,12 +23,21 @@ _ENTREES_MAX = 10_000
 _PARTIES_TEXTE = re.compile(
     r"^word/(document|comments|footnotes|endnotes|header\d*|footer\d*)\.xml$"
 )
+# Parties de mise en forme : leur nom est libre, la relation du corps les designe.
+_RELATIONS = "word/_rels/document.xml.rels"
+_LIEES = {
+    "styles": "word/styles.xml",
+    "theme": "word/theme/theme1.xml",
+    "settings": "word/settings.xml",
+}
 _PARTIES_PROPRIETES = re.compile(r"^docProps/(core|app|custom)\.xml$")
 
 
 @dataclass
 class Docx:
     parties: dict[str, bytes] = field(default_factory=dict)
+    # styles, theme et reglages, sous leur role et non sous leur nom
+    liees: dict[str, bytes] = field(default_factory=dict)
     refusees: list[str] = field(default_factory=list)
 
     def partie(self, nom: str) -> bytes | None:
@@ -86,31 +98,70 @@ def _lire(contexte: Contexte) -> Docx:
         docx = Docx()
         budget = plafonds.taille_octets_max * plafonds.expansion_archive_max
         lu = 0
-        for nom, info in noms.items():
-            if not (_PARTIES_TEXTE.match(nom) or _PARTIES_PROPRIETES.match(nom)):
-                continue
+
+        def lire(nom: str) -> bytes | None:
+            nonlocal lu
+            info = noms[nom]
             taux = info.file_size / max(info.compress_size, 1)
-            if taux > plafonds.expansion_archive_max or info.file_size > budget - lu:
+            octets = None
+            if taux <= plafonds.expansion_archive_max and info.file_size <= budget - lu:
+                try:
+                    with archive.open(info) as flux:
+                        octets = flux.read(info.file_size + 1)
+                except Exception:
+                    octets = None
+            # un en-tete qui ment sur la taille : on ne lit pas plus loin
+            if octets is None or len(octets) > info.file_size:
                 docx.refusees.append(nom)
                 contexte.tronque = True
-                continue
-            try:
-                with archive.open(info) as flux:
-                    octets = flux.read(info.file_size + 1)
-            except Exception:
-                docx.refusees.append(nom)
-                contexte.tronque = True
-                continue
-            if len(octets) > info.file_size:
-                # l'en-tete ment sur la taille : on ne lit pas plus loin
-                docx.refusees.append(nom)
-                contexte.tronque = True
-                continue
+                return None
             lu += len(octets)
-            docx.parties[nom] = octets
+            return octets
+
+        for nom in noms:
+            if _PARTIES_TEXTE.match(nom) or _PARTIES_PROPRIETES.match(nom):
+                octets = lire(nom)
+                if octets is not None:
+                    docx.parties[nom] = octets
+        liens = _LIEES
+        if _RELATIONS in noms:
+            liens = _relations(lire(_RELATIONS), contexte)
+        # les noms de parties se comparent sans la casse
+        reels = {nom.lower(): nom for nom in noms}
+        for role, cible in liens.items():
+            reel = reels.get(cible.lower())
+            if reel is None:
+                # une mise en forme annoncee mais introuvable : la lecture est incomplete
+                contexte.tronque = contexte.tronque or _RELATIONS in noms
+                continue
+            octets = lire(reel)
+            if octets is not None:
+                docx.liees[role] = octets
         if "word/document.xml" not in docx.parties:
             raise Indisponible("plafond d'expansion d'archive atteint sur word/document.xml")
         return docx
+
+
+def _relations(octets: bytes | None, contexte: Contexte) -> dict[str, str]:
+    """Le nom, dans l'archive, des parties de mise en forme liees au corps."""
+    if octets is None:
+        return _LIEES
+    try:
+        racine = ElementTree.fromstring(octets)
+    except ElementTree.ParseError:
+        contexte.tronque = True
+        return _LIEES
+    liens: dict[str, str] = {}
+    for relation in racine:
+        role = (relation.get("Type") or "").rpartition("/")[2]
+        cible = relation.get("Target")
+        if role not in _LIEES or not cible or relation.get("TargetMode") == "External":
+            continue
+        # une cible relative part du dossier word ; ".." ne sort jamais de l'archive
+        liens.setdefault(
+            role, posixpath.normpath(posixpath.join("/word", unquote(cible))).lstrip("/")
+        )
+    return liens
 
 
 def balise(nom: str) -> str:

@@ -100,6 +100,7 @@ _PROCEDES = frozenset(
     | {"commentaire", "display_none", "visibility_hidden", "attribut_hidden"}
     | {"opacite_nulle", "taille_nulle", "mso_hide", "preentete", "divergence_alternatives"}
     | {
+        "largeur",
         "largeur_nulle",
         "echelle_nulle",
         "rognage",
@@ -412,6 +413,7 @@ _REGLES: dict[str, Regle] = {
             "luminance_fond",
             "seuil",
             "taille_police",
+            "largeur_caracteres",
             "rotation",
             "marge",
             "ordre_texte",
