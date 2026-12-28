@@ -39,10 +39,10 @@ from typing import Any, Literal
 from perlecta.confinement import analyser_confine
 from perlecta.contrat import Anomalie, Rapport, Synthese
 from perlecta.detection import registre
+from perlecta.detection._actions import DECLENCHEURS, TYPES_ACTION
 from perlecta.detection._divergence import NATURES_ECART
 from perlecta.detection._glyphes import ENCODAGES
 from perlecta.detection.html_consigne_balisage import SUPPORTS
-from perlecta.detection.pdf_action import _DECLENCHEURS, TYPES_ACTION
 from perlecta.detection.pdf_texte_remplacement import ECARTS, SOURCES
 from perlecta.detection.pdf_tounicode import ECARTS as ECARTS_TOUNICODE
 from perlecta.moteur import VERSION_MOTEUR
@@ -94,7 +94,7 @@ _TYPES = frozenset(
     | {"message/rfc822", "text/plain", TYPE_CSV, "application/octet-stream"}
 )
 _TYPES_ACTION = frozenset(TYPES_ACTION.values()) | {"fichier_joint", "media", "javascript"}
-_DECLENCHEURS_CONNUS = frozenset(_DECLENCHEURS.values()) | {"annotation", "catalogue"}
+_DECLENCHEURS_CONNUS = frozenset(DECLENCHEURS.values()) | {"annotation", "catalogue"}
 _PROCEDES = frozenset(
     {"vanish", "web_hidden", "couleur_fond", "taille", "revision_supprimee", "code_champ"}
     | {"commentaire", "display_none", "visibility_hidden", "attribut_hidden"}
@@ -443,6 +443,7 @@ _REGLES: dict[str, Regle] = {
     ),
     "verifiee_par_le_rendu": _BOOLEEN,
     "chiffres_differents": _BOOLEEN,
+    "vers_assistant": _BOOLEEN,
     # le texte de remplacement est cache : seuls le genre d'ecart et des comptes sortent
     "ecart": _scalaire(_dans(ECARTS | ECARTS_TOUNICODE)),
     "encodage": _scalaire(_dans(ENCODAGES)),
@@ -472,6 +473,9 @@ _REGLES: dict[str, Regle] = {
     "attribut": _retenu,
     # le nom d'une balise meta, une cle de JSON-LD
     "propriete": _retenu,
+    # le lien et le nom de son parametre sont ecrits par l'auteur du document
+    "adresse": _retenu,
+    "parametre": _retenu,
 }
 
 
