@@ -145,6 +145,7 @@ _MOTIFS_ENTIERS = frozenset(
         "archive illisible",
         "archive refusee : chemin traversant",
         "archive sans word/document.xml : pas un document Word",
+        "archive sans document bureautique reconnu",
         "plafond d'expansion d'archive atteint sur word/document.xml",
         "groupes de contenu optionnels illisibles",
         "profondeur d'imbrication des XObjects atteinte",

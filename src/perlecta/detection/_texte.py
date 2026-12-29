@@ -195,7 +195,23 @@ def _courriel(contexte: Contexte) -> list[PartieTexte]:
 inscrire_extracteur("message/rfc822", _courriel)
 
 
-# --- Document Word -----------------------------------------------------------
+# --- Documents bureautiques ----------------------------------------------------
+
+# Un extracteur par format OOXML ; il leve FormatAbsent si l'archive n'est pas la sienne.
+_FORMATS_OFFICE: list[Extracteur] = []
+
+
+def inscrire_format_office(extracteur: Extracteur) -> None:
+    _FORMATS_OFFICE.append(extracteur)
+
+
+def _office(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection._archive import reunir_formats
+
+    return reunir_formats(contexte, _FORMATS_OFFICE)
+
+
+inscrire_extracteur("application/zip", _office)
 
 
 def _docx(contexte: Contexte) -> list[PartieTexte]:
@@ -224,4 +240,4 @@ def _docx(contexte: Contexte) -> list[PartieTexte]:
     return parties
 
 
-inscrire_extracteur("application/zip", _docx)
+inscrire_format_office(_docx)
