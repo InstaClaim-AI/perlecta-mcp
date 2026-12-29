@@ -153,3 +153,13 @@ def _docx(contexte: Contexte) -> list[Metadonnee]:
 
 
 inscrire_format_office(_docx)
+
+
+def _pptx(contexte: Contexte) -> list[Metadonnee]:
+    from perlecta.detection._pptx import lire_pptx
+
+    lire_pptx(contexte)
+    return []
+
+
+inscrire_format_office(_pptx)

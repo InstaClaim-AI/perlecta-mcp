@@ -241,3 +241,28 @@ def _docx(contexte: Contexte) -> list[PartieTexte]:
 
 
 inscrire_format_office(_docx)
+
+
+# --- Presentation PowerPoint ---------------------------------------------------
+
+
+def _pptx(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection._pptx import lire_pptx
+    from perlecta.detection._pptx_format import identite, texte_forme
+
+    parties: list[PartieTexte] = []
+    for planche in lire_pptx(contexte).planches:
+        textes = [texte_forme(f) for f in planche.feuille.formes]
+        textes += [t.text or "" for r in planche.feuille.replis for t in r.iter("a-t")]
+        noms = [identite(f.element) for f in planche.feuille.formes]
+        textes += [n.get(a) or "" for n in noms if n is not None for a in ("descr", "title")]
+        textes += [contenu for _, _, contenu in planche.annexes]
+        texte = "\n".join(t for t in textes if t)
+        if texte:
+            parties.append(PartieTexte(planche.partie, planche.numero, texte))
+    if len(parties) > _PARTIES_MAX:
+        contexte.tronque = True
+    return parties
+
+
+inscrire_format_office(_pptx)

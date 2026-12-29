@@ -55,6 +55,7 @@ CODES_PAR_DETECTEUR = {
     ),
     "PDF_TOUNICODE_CONTRADICTOIRE": ("PDF_TOUNICODE_CONTRADICTOIRE",),
     "PDF_DIVERGENCE_RENDU": ("PDF_DIVERGENCE_RENDU",),
+    "PPTX_TEXTE_MASQUE": ("PPTX_TEXTE_MASQUE", "PPTX_CONTENU_ECARTE", "PPTX_CONSIGNE_ANNEXE"),
 }
 
 # Couples (detecteur, code) a verifier : le detecteur doit avoir tourne, le code
