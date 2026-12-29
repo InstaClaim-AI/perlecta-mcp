@@ -39,3 +39,17 @@ def debut_instruction(texte: str, corpus: Corpus) -> int:
 def libelles_instruction(texte: str, corpus: Corpus) -> list[str]:
     """Les libelles des motifs d'instruction que porte ce texte."""
     return [libelle for motif, libelle in motifs_instruction(corpus) if motif.search(texte)]
+
+
+def consigne(texte: str, corpus: Corpus) -> list[str]:
+    """Les libelles des motifs, si le texte est redige comme une consigne ; sinon vide.
+
+    Un libelle courant dit « procede au remplacement » ou « assistant » : seuls les
+    motifs que le corpus declare suffisants valent seuls, les autres doivent etre
+    au moins deux. C'est la regle de CHAMP_INSTRUCTION.
+    """
+    if len(texte.split(None, 2)) < corpus.seuil("champ_instruction_mots_min"):
+        return []
+    libelles = libelles_instruction(texte, corpus)
+    suffisants = {str(m) for m in corpus.dico("champ_instruction").get("suffisants", [])}
+    return libelles if len(set(libelles)) >= 2 or suffisants.intersection(libelles) else []

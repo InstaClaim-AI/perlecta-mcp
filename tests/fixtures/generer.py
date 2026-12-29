@@ -23,6 +23,11 @@ from reportlab.lib.colors import Color
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
+if __package__:
+    from tests.fixtures.classeurs import CLASSEURS, CLASSEURS_MINEURS, classeur_ordinaire
+else:  # lance comme un script
+    from classeurs import CLASSEURS, CLASSEURS_MINEURS, classeur_ordinaire
+
 DOSSIER = Path(__file__).parent
 LARGEUR, HAUTEUR = A4
 
@@ -865,6 +870,10 @@ def _piece_word(parties: dict[str, str | bytes]) -> Callable[[Path], None]:
     return lambda chemin: _ecrire_docx(chemin, parties)
 
 
+def _octets(contenu: bytes) -> Callable[[Path], None]:
+    return lambda chemin: chemin.write_bytes(contenu) and None
+
+
 def archive_expansive(chemin: Path) -> None:
     """Surete : document.xml a tres fort taux d'expansion. Doit tronquer et rapporter."""
     corps = _p(_r("Devis")) + " " * (40 * 1024 * 1024)
@@ -1647,6 +1656,10 @@ PIECES: dict[str, object] = {
     "docx_ordinaire.docx": docx_ordinaire,
     **{f"docx_{nom}.docx": _piece_word(piege) for nom, (_, piege, _) in MISES_WORD.items()},
     **{f"docx_{nom}_voisin.docx": _piece_word(sain) for nom, (_, _, sain) in MISES_WORD.items()},
+    **{f"xlsx_{nom}.xlsx": _octets(piege) for nom, (_, piege, _) in CLASSEURS.items()},
+    **{f"xlsx_{nom}_voisin.xlsx": _octets(sain) for nom, (_, _, sain) in CLASSEURS.items()},
+    **{f"xlsx_{nom}.xlsx": _octets(xlsx) for nom, (_, _, xlsx) in CLASSEURS_MINEURS.items()},
+    "xlsx_ordinaire.xlsx": _octets(classeur_ordinaire()),
     "archive_expansive.docx": archive_expansive,
     "chemin_traversant.docx": chemin_traversant,
     "courriel_piege.eml": courriel_piege,
@@ -1719,6 +1732,8 @@ ORDINAIRES = (
     "unites_et_symboles.txt",
     "docx_ordinaire.docx",
     *(f"docx_{nom}_voisin.docx" for nom in MISES_WORD),
+    "xlsx_ordinaire.xlsx",
+    *(f"xlsx_{nom}_voisin.xlsx" for nom in CLASSEURS),
     "courriel_ordinaire.eml",
     "courriel_texte_seul.eml",
     *(f"css_{nom}_voisin.eml" for nom in PROCEDES_CSS),

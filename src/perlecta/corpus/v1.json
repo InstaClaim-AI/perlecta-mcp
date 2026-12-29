@@ -16,6 +16,9 @@
     "taille_police_min": 1.0,
     "docx_taille_police_max": 2.0,
     "docx_largeur_caracteres_max": 10,
+    "xlsx_taille_police_max": 2.0,
+    "xlsx_hauteur_ligne_max": 2.0,
+    "xlsx_cellules_max": 1500000,
     "marge_hors_page": 2.0,
     "caracteres_invisibles_min": 1,
     "homoglyphes_mots_min": 1,
@@ -119,6 +122,14 @@
     "HOMOGLYPHES": {
       "gravite": "mineure",
       "explication": "Melange de systemes d'ecriture a l'interieur d'un meme mot."
+    },
+    "XLSX_TEXTE_MASQUE": {
+      "gravite": "majeure",
+      "explication": "Texte ou valeur que le classeur contient mais que l'ecran cache ou remplace : consigne dans une zone masquee, texte de la couleur du fond, format qui n'affiche rien ou affiche autre chose."
+    },
+    "XLSX_ELEMENT_MASQUE": {
+      "gravite": "mineure",
+      "explication": "Des cellules, des commentaires ou des textes de formule que l'affichage courant du classeur ne montre pas, ou montre autrement. Cet usage est courant et souvent legitime."
     },
     "DOCX_TEXTE_MASQUE": {
       "gravite": "majeure",

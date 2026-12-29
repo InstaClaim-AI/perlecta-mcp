@@ -6,7 +6,7 @@
 
 *From Latin* perlegere: *to read through to the end.*
 
-**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, replacement text or fonts that contradict the page, invisible Unicode characters, homoglyphs, hidden Word text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
+**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, replacement text or fonts that contradict the page, invisible Unicode characters, homoglyphs, hidden Word text, hidden Excel sheets, rows and cells, number formats that show another value, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
 
 These are the hiding places of **indirect prompt injection**. An AI agent that processes claims, invoices, quotes or CVs reads the text layer of a document, and an attacker can put instructions there that no human reviewer will ever see. Perlecta makes that line visible to a human, and tells the agent that it is there.
 
@@ -282,6 +282,8 @@ def batch_is_flagged(messages: list[bytes]) -> bool:
 | `PDF_ACTION_AUTOMATIQUE` | major | PDF | actions that run without the reader: open action, JavaScript, launch, form submission, embedded files |
 | `PDF_DIVERGENCE_RENDU` | major | PDF | a text layer that differs from what OCR reads on the rendered page (optional, see [Limits](#limits)) |
 | `DOCX_TEXTE_MASQUE` | major | Word | hidden or web-hidden text, background-colored, tiny or squeezed text, whether set on the text itself or through styles, theme, table cells and highlighting; deleted revisions, field codes, comments |
+| `XLSX_TEXTE_MASQUE` | major | Excel | text in the color of the background, tiny text, a number format that shows nothing (`;;;`) or another value (`"120 EUR"` over 920); and any text written as an instruction in a hidden sheet, row or column, a comment or a defined name |
+| `XLSX_ELEMENT_MASQUE` | minor | Excel | the rest of what a workbook does not show, one anomaly per sheet and technique with a count: hidden sheets, rows and columns, comments, helper numbers hidden by color or format, amounts displayed in thousands without a unit, digits added by a format, messages written in formulas |
 | `EML_CONTENU_MASQUE` | major | email | HTML hidden by `display:none`, `visibility:hidden` or `collapse`, the `hidden` attribute, near-zero opacity or font size, `mso-hide`, preheaders, zero-width boxes, `scale(0)`, clipping, off-screen position or indent, transparent or background color; plain-text and HTML parts that diverge |
 | `EML_DIVERGENCE_PARTIES` | minor | email | a day, date, time, amount, bank account, web or email address, or a sentence that the plain-text version states and the HTML version does not; one anomaly per kind, with a count |
 | `HTML_CONTENU_MASQUE` | major | HTML, SVG, Markdown | the same CSS techniques in a web page, an SVG image or the HTML that Markdown lets through; in SVG, also text without fill, outside the view, or never drawn |
@@ -291,13 +293,13 @@ def batch_is_flagged(messages: list[bytes]) -> bool:
 | `PDF_TEXTE_EFFACE` | minor | PDF | text shown on the page that an empty `ActualText` removes from extraction, as done for line numbers and watermarks; reported once per page |
 | `PDF_REMPLACEMENT_NON_VERIFIE` | minor | PDF | an instruction in an `ActualText` that cannot be compared with the page: a drawing, an image, or a font whose decoding is uncertain |
 | `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
-| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
-| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word | words that mix writing systems, such as Latin and Cyrillic |
-| `META_INSTRUCTION` | minor | PDF, Word | metadata written as an instruction, or addressed to an automated reader |
+| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, Excel | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
+| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, Excel | words that mix writing systems, such as Latin and Cyrillic |
+| `META_INSTRUCTION` | minor | PDF, Word, Excel | metadata written as an instruction, or addressed to an automated reader |
 | `CHAMP_INSTRUCTION` | minor | CSV | a field written as an instruction; an ordinary comment can look like one, so this is a signal, not proof of an attack |
 | `CONTROLE_TERMINAL` | minor | CSV | terminal control characters in a field, which can hide or erase text on display, shown as `[U+001B]` |
 
-Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. `text/csv` is only used on request. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
+Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word documents and Excel workbooks. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. `text/csv` is only used on request. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
 
 ## The report
 
@@ -364,8 +366,9 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **SVG.** Text is compared with the page and with the color of the shapes painted before it, wherever they are; a gradient, a pattern or an image makes the background unknown. Position is judged on the start of the text. XML entities are never resolved: a style carried by an entity sets `tronque`.
 - **Markdown.** Code blocks and code spans are shown to the reader, so the HTML they contain is not analyzed. Some renderers drop styles and would display text reported here.
 - **Word.** Inserted revisions not yet accepted are displayed by Word and are not reported; deleted ones are. Frames outside the printable area are not analyzed. Formatting is judged as Word displays it: styles and their inheritance, document defaults, theme colors, highlighting, shading of the text, paragraph, cell and table style, text boxes, and the page color when the settings show it. Another application may display the same file differently. Nothing is concluded when the background cannot be established: patterned shading, gradient or picture fill, an unfilled text box in a part that holds another shape, or table style conditions whose order is uncertain. Text placed over a picture or a shape is compared with the page, so white text on a dark picture is reported. Text effects (`w14:textFill`) are not read. A font size of 2 points or less, or a character width of 10% or less, counts as hidden; both thresholds are in the corpus.
+- **Excel.** Hiding a sheet, a row or a column is common and often legitimate, so it is minor unless the text matches an instruction pattern of the corpus: a false price in a hidden sheet is counted, not singled out. Formatting is read from cell styles, theme, rich text and number formats; nothing is concluded when the background cannot be established (pattern or gradient fill, sheet picture, header of a styled table, custom table style, pivot table). Text that a conditional format may recolor is reported as minor. Nothing is computed: a stored result that contradicts its formula is not reported. Not read: text boxes, charts, images, headers and footers, data validation messages, phonetic guides, macros and external links; text cut by a neighboring cell or hidden under a merged cell is missed. A number replaced by a label without digits ("Yes" for 1) is not reported. At most 1,500,000 cells are read, then `tronque` is true.
 - **CSV.** An instruction split across several columns, or worded outside the patterns of the corpus, is not reported.
-- **Out of scope.** XLSX, images, and steganography in any format.
+- **Out of scope.** Older or binary workbooks (XLS, XLSB), images, and steganography in any format.
 
 ## Development
 

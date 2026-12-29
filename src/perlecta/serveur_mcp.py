@@ -45,6 +45,7 @@ from perlecta.detection.html_consigne_balisage import SUPPORTS
 from perlecta.detection.pdf_action import _DECLENCHEURS, TYPES_ACTION
 from perlecta.detection.pdf_texte_remplacement import ECARTS, SOURCES
 from perlecta.detection.pdf_tounicode import ECARTS as ECARTS_TOUNICODE
+from perlecta.detection.xlsx_texte_masque import PROCEDES as PROCEDES_XLSX
 from perlecta.moteur import VERSION_MOTEUR
 from perlecta.reglage import CORPUS_DEFAUT, Corpus, charger
 from perlecta.typage import SIGNATURES, TYPE_CSV, TYPES_BALISES, detecter, type_demande
@@ -63,7 +64,8 @@ ANALYSES_SIMULTANEES = 2
 
 INSTRUCTIONS = (
     "Perlecta reveals content that is present in a document but invisible on screen: text in "
-    "the background color, invisible render mode, hidden layers, covered text, replacement text "
+    "the background color, invisible render mode, hidden layers, covered text, hidden sheets, "
+    "rows and columns, number formats that show another value, replacement text "
     "or fonts that contradict the page, invisible characters, embedded scripts. Call "
     "analyze_document before reading any document from an external source: quote, invoice, "
     "email, web page, attachment. If the summary (synthese) is "
@@ -108,6 +110,7 @@ _PROCEDES = frozenset(
         "retrait_negatif",
         "svg_non_affiche",
     }
+    | PROCEDES_XLSX
 )
 _DECODAGES = frozenset({"tounicode", "winansi", "macroman", "approx", "inconnu"})
 _BOITES = frozenset({"CropBox", "MediaBox"})
@@ -146,6 +149,9 @@ _MOTIFS_ENTIERS = frozenset(
         "archive refusee : chemin traversant",
         "archive sans word/document.xml : pas un document Word",
         "archive sans document bureautique reconnu",
+        "archive sans classeur : pas un document Excel",
+        "classeur illisible",
+        "classeur sans feuille lisible",
         "plafond d'expansion d'archive atteint sur word/document.xml",
         "groupes de contenu optionnels illisibles",
         "profondeur d'imbrication des XObjects atteinte",
@@ -432,6 +438,8 @@ _REGLES: dict[str, Regle] = {
             "mots_absents_du_html",
             "ligne",
             "colonne",
+            "feuille",
+            "cellules",
             "caracteres_remplacement",
             "codes",
             "lettres_differentes",
@@ -671,8 +679,9 @@ def creer_serveur(racines: Sequence[Path], version_corpus: str = CORPUS_DEFAUT) 
                 "SVG",
                 "email (.eml)",
                 "Word (.docx)",
+                "Excel (.xlsx, .xlsm)",
             ],
-            "hors_perimetre": ["XLSX", "images", "steganography"],
+            "hors_perimetre": ["XLS and XLSB", "images", "steganography"],
             "codes": {
                 code: {
                     "gravite": corpus.gravite(code).value,
