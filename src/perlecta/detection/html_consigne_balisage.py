@@ -23,7 +23,11 @@ from typing import Any
 
 from perlecta.contrat import Anomalie
 from perlecta.detection._courriel import parties_courriel
-from perlecta.detection._instructions import debut_instruction, libelles_instruction
+from perlecta.detection._instructions import (
+    debut_instruction,
+    libelles_instruction,
+    passage,
+)
 from perlecta.detection._json_ld import est_json_ld, textes_json_ld
 from perlecta.detection._markdown import html_de_markdown
 from perlecta.detection._masquage import anomalie
@@ -207,16 +211,6 @@ def texte_affiche(html: str) -> str:
     return _mots(" ".join(lecteur.morceaux))
 
 
-def _passage(contexte: Contexte, texte: str) -> str:
-    """Le texte, ou la part qui porte la consigne s'il depasse l'extrait."""
-    maximum = contexte.corpus.plafonds.extrait_caracteres_max
-    if len(texte) <= maximum:
-        return texte
-    contexte.tronque = True
-    debut = max(0, debut_instruction(texte, contexte.corpus) - maximum // 4)
-    return texte[debut : debut + maximum]
-
-
 def fragments(html: str) -> list[Fragment]:
     lecteur = _LecteurBalisage()
     try:
@@ -267,8 +261,9 @@ class HtmlConsigneBalisage:
                     mesure["attribut"] = fragment.attribut
                 if fragment.propriete is not None:
                     mesure["propriete"] = contexte.extrait(fragment.propriete)
-                passage = _passage(contexte, fragment.texte)
-                anomalies.append(anomalie(contexte, CODE, partie, passage, mesure))
+                debut = debut_instruction(fragment.texte, contexte.corpus)
+                extrait = passage(contexte, fragment.texte, debut)
+                anomalies.append(anomalie(contexte, CODE, partie, extrait, mesure))
         return anomalies
 
 
