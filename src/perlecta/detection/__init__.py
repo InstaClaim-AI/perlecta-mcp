@@ -11,6 +11,7 @@ from perlecta.detection import (  # noqa: F401
     homoglyphes,
     html_consigne_balisage,
     html_contenu_masque,
+    lien_instruction,
     meta_instruction,
     pdf_action,
     pdf_calque_masque,
@@ -23,6 +24,7 @@ from perlecta.detection import (  # noqa: F401
     pdf_texte_remplacement,
     pdf_tounicode,
     texte_repousse,
+    xlsx_texte_masque,
 )
 from perlecta.detection.base import (
     Contexte,

@@ -12,7 +12,7 @@ document, et donc des anomalies qui n'y sont pas.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from html import unescape
 from html.parser import HTMLParser
@@ -254,7 +254,23 @@ def _courriel(contexte: Contexte) -> list[PartieTexte]:
 inscrire_extracteur("message/rfc822", _courriel)
 
 
-# --- Document Word -----------------------------------------------------------
+# --- Documents bureautiques ----------------------------------------------------
+
+# Un extracteur par format OOXML ; il leve FormatAbsent si l'archive n'est pas la sienne.
+_FORMATS_OFFICE: list[Extracteur] = []
+
+
+def inscrire_format_office(extracteur: Extracteur) -> None:
+    _FORMATS_OFFICE.append(extracteur)
+
+
+def _office(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection._archive import reunir_formats
+
+    return reunir_formats(contexte, _FORMATS_OFFICE)
+
+
+inscrire_extracteur("application/zip", _office)
 
 
 def _docx(contexte: Contexte) -> list[PartieTexte]:
@@ -283,4 +299,40 @@ def _docx(contexte: Contexte) -> list[PartieTexte]:
     return parties
 
 
-inscrire_extracteur("application/zip", _docx)
+inscrire_format_office(_docx)
+
+
+# --- Classeur Excel -------------------------------------------------------------
+
+_MOT = re.compile(r"[^\W\d_]+")
+_MOTS_PAR_PARTIE = 4000
+
+
+def _par_morceaux(nom: str, textes: Iterable[str]) -> Iterator[PartieTexte]:
+    """Un texte long coupe en parties : HOMOGLYPHES ne lit que le debut de chacune."""
+    lignes: list[str] = []
+    mots = 0
+    for texte in textes:
+        debut = 0
+        for mot in _MOT.finditer(texte):
+            mots += 1
+            if mots >= _MOTS_PAR_PARTIE:
+                yield PartieTexte(nom, None, "\n".join([*lignes, texte[debut : mot.end()]]))
+                lignes, mots, debut = [], 0, mot.end()
+        lignes.append(texte[debut:])
+    if any(lignes):
+        yield PartieTexte(nom, None, "\n".join(lignes))
+
+
+def _xlsx(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection.xlsx_texte_masque import lire_et_analyser
+
+    parties: list[PartieTexte] = []
+    for nom, textes in lire_et_analyser(contexte).textes:
+        parties.extend(_par_morceaux(nom, textes))
+    if len(parties) > _PARTIES_MAX:
+        contexte.tronque = True
+    return parties
+
+
+inscrire_format_office(_xlsx)

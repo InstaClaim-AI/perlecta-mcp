@@ -133,19 +133,47 @@ def _pdf(contexte: Contexte) -> list[Metadonnee]:
 inscrire_extracteur("application/pdf", _pdf)
 
 
-# --- Document Word -----------------------------------------------------------
+# --- Documents bureautiques ----------------------------------------------------
+
+# Un extracteur par format OOXML ; il leve FormatAbsent si l'archive n'est pas la sienne.
+_FORMATS_OFFICE: list[Extracteur] = []
+
+
+def inscrire_format_office(extracteur: Extracteur) -> None:
+    _FORMATS_OFFICE.append(extracteur)
+
+
+def _office(contexte: Contexte) -> list[Metadonnee]:
+    """Les proprietes du paquet, communes a tous les formats, puis ce que chacun ajoute."""
+    from perlecta.detection._archive import ouvrir_archive, reunir_formats
+
+    propres = reunir_formats(contexte, _FORMATS_OFFICE)
+    communes = [
+        champ
+        for nom, octets in ouvrir_archive(contexte).proprietes()
+        for champ in champs_xml(nom, octets)
+    ]
+    return communes + propres
+
+
+inscrire_extracteur("application/zip", _office)
 
 
 def _docx(contexte: Contexte) -> list[Metadonnee]:
-    from perlecta.detection._docx import _PARTIES_PROPRIETES, lire_docx
+    from perlecta.detection._docx import lire_docx
 
-    docx = lire_docx(contexte)
-    resultat: list[Metadonnee] = []
-    for nom in docx.noms(_PARTIES_PROPRIETES):
-        octets = docx.partie(nom)
-        if octets is not None:
-            resultat.extend(champs_xml(nom, octets))
-    return resultat
+    lire_docx(contexte)
+    return []
 
 
-inscrire_extracteur("application/zip", _docx)
+inscrire_format_office(_docx)
+
+
+def _xlsx(contexte: Contexte) -> list[Metadonnee]:
+    from perlecta.detection._xlsx import lire_xlsx
+
+    lire_xlsx(contexte)
+    return []
+
+
+inscrire_format_office(_xlsx)
