@@ -8,7 +8,7 @@ expressions regulieres. Gravite mineure, c'est un signal.
 Sont lus les commentaires, les attributs data-*, alt, title et aria-label, les
 descriptions d'une image SVG, et les metadonnees de la page : titre, balises
 meta et donnees structurees JSON-LD. Cela vaut pour un courriel, une page HTML,
-une image SVG ou un Markdown.
+une image SVG, un Markdown ou le HTML d'une invitation d'agenda.
 
 Les metadonnees repetent souvent la page, une foire aux questions par exemple :
 un texte que la page affiche aussi n'est pas cache, il n'est pas signale.
@@ -22,6 +22,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 from perlecta.contrat import Anomalie
+from perlecta.detection._agenda import champs_html
 from perlecta.detection._courriel import parties_courriel
 from perlecta.detection._instructions import (
     debut_instruction,
@@ -34,7 +35,7 @@ from perlecta.detection._masquage import anomalie
 from perlecta.detection._svg import DESCRIPTIONS
 from perlecta.detection._texte import decoder_texte
 from perlecta.detection.base import Contexte, inscrire
-from perlecta.typage import MARKDOWN, TYPES_BALISES
+from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
 
 CODE = "HTML_CONSIGNE_BALISAGE"
 _ATTRIBUTS = {
@@ -228,13 +229,15 @@ def fragments(html: str) -> list[Fragment]:
 
 class HtmlConsigneBalisage:
     nom: str = CODE
-    types: tuple[str, ...] = ("message/rfc822", *TYPES_BALISES)
+    types: tuple[str, ...] = ("message/rfc822", *TYPES_BALISES, AGENDA)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
         if contexte.type_detecte == "message/rfc822":
             parties = [
                 (p.nom, p.contenu) for p in parties_courriel(contexte) if p.genre == "text/html"
-            ]
+            ] + champs_html(contexte)
+        elif contexte.type_detecte == AGENDA:
+            parties = champs_html(contexte)
         else:
             texte = decoder_texte(contexte.octets)
             if contexte.type_detecte == MARKDOWN:

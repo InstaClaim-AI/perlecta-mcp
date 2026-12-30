@@ -10,8 +10,10 @@ from itertools import islice
 from typing import Any
 
 from perlecta.detection.base import Contexte, Indisponible
+from perlecta.typage import AGENDA, est_agenda
 
 _PARTIES_MAX = 200
+_GENRES_AGENDA = frozenset({AGENDA, "text/x-vcalendar", "application/ics"})
 
 
 @dataclass(frozen=True)
@@ -112,3 +114,35 @@ def parties_courriel(contexte: Contexte) -> list[PartieCourriel]:
             parties.append(PartieCourriel(f"partie {numero} ({genre})", genre, _contenu(partie)))
     contexte.cache[cle] = parties
     return parties
+
+
+@dataclass(frozen=True)
+class AgendaJoint:
+    nom: str
+    octets: bytes
+    jeu: str | None
+
+
+def agendas_joints(contexte: Contexte) -> list[AgendaJoint]:
+    """Les invitations d'agenda, en version du message ou en fichier joint."""
+    resultat: list[AgendaJoint] = []
+    numero = 0
+    for partie in _message(contexte).walk():
+        if partie.is_multipart():
+            continue
+        numero += 1
+        if numero > _PARTIES_MAX:
+            contexte.tronque = True
+            break
+        genre = partie.get_content_type()
+        if genre not in _GENRES_AGENDA and genre != "application/octet-stream":
+            continue
+        try:
+            octets = partie.get_payload(decode=True)
+            jeu = partie.get_content_charset()
+        except Exception:
+            contexte.tronque = True
+            continue
+        if isinstance(octets, bytes) and (genre in _GENRES_AGENDA or est_agenda(octets)):
+            resultat.append(AgendaJoint(f"partie {numero} ({genre})", octets, jeu))
+    return resultat

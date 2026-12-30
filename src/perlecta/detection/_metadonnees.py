@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from xml.etree import ElementTree
 
 from perlecta.detection.base import Contexte
+from perlecta.typage import AGENDA
 
 _VALEUR_MAX = 4000
 _XML_MAX = 2_000_000
@@ -47,6 +48,19 @@ def metadonnees(contexte: Contexte) -> list[Metadonnee]:
     valeurs = extracteur(contexte)[:_CHAMPS_MAX] if extracteur else []
     contexte.cache[cle] = valeurs
     return valeurs
+
+
+# --- Invitation d'agenda --------------------------------------------------------
+
+
+def _agenda(contexte: Contexte) -> list[Metadonnee]:
+    from perlecta.detection._agenda import consignes_non_affichees
+
+    return [Metadonnee(*consigne) for consigne in consignes_non_affichees(contexte)]
+
+
+inscrire_extracteur(AGENDA, _agenda)
+inscrire_extracteur("message/rfc822", _agenda)
 
 
 def _nettoyer(valeur: str) -> str:
