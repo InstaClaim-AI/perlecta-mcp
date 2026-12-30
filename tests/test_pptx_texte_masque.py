@@ -205,6 +205,11 @@ def test_les_caracteres_invisibles_des_notes_sont_lus() -> None:
     assert (anomalie.code, anomalie.emplacement.page) == ("CAR_INVISIBLES", 1)
 
 
+def test_un_homoglyphe_apres_beaucoup_de_mots_est_lu() -> None:
+    (anomalie,) = _anomalies("", notes="mot " * 6000 + "R\u0435nault")
+    assert (anomalie.code, anomalie.emplacement.page) == ("HOMOGLYPHES", 1)
+
+
 def test_un_texte_long_ecarte_ne_dit_pas_l_analyse_interrompue() -> None:
     (anomalie,) = _anomalies(forme("mot " * 500, x=-9_000_000))
     assert anomalie.code == "PPTX_CONTENU_ECARTE"

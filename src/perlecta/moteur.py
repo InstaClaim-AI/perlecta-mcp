@@ -18,6 +18,7 @@ from perlecta.reglage import CORPUS_DEFAUT, charger
 from perlecta.typage import detecter
 
 VERSION_MOTEUR = "0.4.0"
+MOTIF_NON_EXAMINE = "aucun detecteur n'a examine le contenu"
 
 Source = str | Path | bytes | bytearray | IO[bytes]
 
@@ -78,6 +79,10 @@ def analyser(
             ignores.append(DetecteurIgnore(detecteur.nom, f"echec : {type(err).__name__}"))
             contexte.tronque = True
 
+    if not executes:
+        # "*" porte sur toute l'analyse, comme dans un rapport degrade
+        ignores.insert(0, DetecteurIgnore("*", MOTIF_NON_EXAMINE))
+
     ordonnees = tuple(
         sorted(
             anomalies,
@@ -94,7 +99,7 @@ def analyser(
         taille_octets=len(octets),
         type_detecte=type_detecte,
         anomalies=ordonnees,
-        synthese=synthese_depuis(ordonnees),
+        synthese=synthese_depuis(ordonnees, tuple(executes)),
         version_moteur=VERSION_MOTEUR,
         version_corpus=corpus.version,
         detecteurs_executes=tuple(executes),

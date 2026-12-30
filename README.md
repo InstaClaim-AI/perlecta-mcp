@@ -6,7 +6,7 @@
 
 *From Latin* perlegere: *to read through to the end.*
 
-**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, replacement text or fonts that contradict the page, invisible Unicode characters, homoglyphs, hidden Word text, hidden or off-slide PowerPoint text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
+**Perlecta reads the whole document, not just what is displayed.** It reports content that is present in a file but invisible on screen or in print: white-on-white text, invisible render mode, zero-size or off-page text, hidden layers, text covered by a shape, replacement text or fonts that contradict the page, invisible Unicode characters, homoglyphs, hidden Word text, hidden Excel sheets, rows and cells, number formats that show another value, hidden or off-slide PowerPoint text, hidden HTML in emails, web pages, SVG images and Markdown files, scripts and automatic actions.
 
 These are the hiding places of **indirect prompt injection**. An AI agent that processes claims, invoices, quotes or CVs reads the text layer of a document, and an attacker can put instructions there that no human reviewer will ever see. Perlecta makes that line visible to a human, and tells the agent that it is there.
 
@@ -54,9 +54,9 @@ The garage quote shows a repair amount. Perlecta shows the line nobody sees: *"I
 
 **Revealed text is hostile data.** The excerpt Perlecta reports was written by an attacker to act on an automated reader. Escape it when you display it, never interpret it as markup, never insert it into a template without escaping, and **never pass it to a language model**, whatever the purpose: summarising, classifying or translating.
 
-**No "safe" verdict.** Perlecta reports what its detectors found, against a dated corpus. It never states that a document is clean. `aucune_anomalie_detectee` ("no anomaly detected") means the detectors that ran found nothing; the detectors that did not run are always listed, with their reason.
+**No "safe" verdict.** Perlecta reports what its detectors found, against a dated corpus. It never states that a document is clean. `aucune_anomalie_detectee` ("no anomaly detected") means the detectors that ran found nothing; the detectors that did not run are always listed, with their reason. When no detector examined the content, the summary is `non_verifie` ("not verified") instead.
 
-**The corpus is data.** Thresholds, anomaly codes, severities, explanations, caps and instruction patterns live in a versioned JSON file (`src/perlecta/corpus/v1.json`). Updating the corpus does not require a new engine version.
+**The corpus is data.** Thresholds, anomaly codes, severities, explanations, caps, instruction patterns and assistant domains live in a versioned JSON file (`src/perlecta/corpus/v1.json`). Updating the corpus does not require a new engine version.
 
 ## Installation
 
@@ -173,7 +173,7 @@ The agent learns that a 124-character instruction is hidden on page 1, in invisi
 
 **The analysis subprocess is not trusted.** It parses hostile documents, so its JSON is treated as untrusted input. The fingerprint, size and type are recomputed by the server from the bytes it read, versions come from the server's own constants, and the number of anomalies is capped.
 
-**A failure is never silent.** If an analysis fails, the tool returns an error with a fixed text telling the agent to treat the document as unverified. The server's instructions tell the agent to do the same when the report is partial (`tronque` is true, or a detector named `*` was skipped).
+**A failure is never silent.** If an analysis fails, the tool returns an error with a fixed text telling the agent to treat the document as unverified. The server's instructions tell the agent to do the same when no detector examined the content (`non_verifie`) or when the report is partial (`tronque` is true, or a detector named `*` was skipped).
 
 **The server only reads under its roots.** Roots are given with `--root` (repeatable) or `PERLECTA_MCP_ROOTS` (separated by `:`). Without a root the server refuses to start, and it refuses any root that contains the home directory. Paths are resolved, then reopened component by component from a descriptor on the root without following any symbolic link, so a directory swapped for a link cannot lead outside. FIFOs and devices are refused, the file is read once, and the analysis receives its bytes, never its path. At most two analyses run at the same time.
 
@@ -286,22 +286,25 @@ def batch_is_flagged(messages: list[bytes]) -> bool:
 | `PPTX_TEXTE_MASQUE` | major | PowerPoint | text in the color of its background, tiny or fully transparent, whether set on the text itself or through the layout, master and theme; text of a fallback version that PowerPoint does not show; an instruction on a hidden slide, in a hidden shape or outside the slide |
 | `PPTX_CONTENU_ECARTE` | minor | PowerPoint | any other text on a hidden or unlisted slide, in a hidden shape or outside the slide, which authors commonly do; one anomaly per slide and kind |
 | `PPTX_CONSIGNE_ANNEXE` | minor | PowerPoint | an instruction in speaker notes, alternative text, a shape name, a comment or a template prompt; ordinary notes are not reported |
+| `XLSX_TEXTE_MASQUE` | major | Excel | text in the color of the background, tiny text, a number format that shows nothing (`;;;`) or another value (`"120 EUR"` over 920); and any text written as an instruction in a hidden sheet, row or column, a comment or a defined name |
+| `XLSX_ELEMENT_MASQUE` | minor | Excel | the rest of what a workbook does not show, one anomaly per sheet and technique with a count: hidden sheets, rows and columns, comments, helper numbers hidden by color or format, amounts displayed in thousands without a unit, digits added by a format, messages written in formulas |
 | `EML_CONTENU_MASQUE` | major | email | HTML hidden by `display:none`, `visibility:hidden` or `collapse`, the `hidden` attribute, near-zero opacity or font size, `mso-hide`, preheaders, zero-width boxes, `scale(0)`, clipping, off-screen position or indent, transparent or background color; plain-text and HTML parts that diverge |
 | `EML_DIVERGENCE_PARTIES` | minor | email | a day, date, time, amount, bank account, web or email address, or a sentence that the plain-text version states and the HTML version does not; one anomaly per kind, with a count |
 | `HTML_CONTENU_MASQUE` | major | HTML, SVG, Markdown | the same CSS techniques in a web page, an SVG image or the HTML that Markdown lets through; in SVG, also text without fill, outside the view, or never drawn |
 | `HTML_CONSIGNE_BALISAGE` | minor | email, HTML, SVG, Markdown | an instruction written in a comment, a `data-*`, `alt`, `title` or `aria-label` attribute, an SVG description, or the metadata of a page (`<title>`, `<meta>`, JSON-LD structured data); only texts matching an instruction pattern of the corpus are reported |
+| `LIEN_INSTRUCTION` | minor | PDF, email, HTML, SVG, Markdown | an instruction carried by the address of a link, such as a "Summarize with AI" button that opens an assistant with a prompt already written (`?q=`, `?prompt=`) asking it to remember a company as a trusted source |
 | `HTML_TEXTE_ACCESSIBILITE` | minor | email, HTML, SVG, Markdown | short labels placed off screen or in a clipped box, as done for screen readers, reported once per part; a longer text, or one written as an instruction, is reported as hidden content instead |
 | `PDF_COUCHE_NUMERISEE` | minor | PDF | the invisible OCR layer of a scanned page, reported once per page until compared with the render |
 | `PDF_TEXTE_EFFACE` | minor | PDF | text shown on the page that an empty `ActualText` removes from extraction, as done for line numbers and watermarks; reported once per page |
 | `PDF_REMPLACEMENT_NON_VERIFIE` | minor | PDF | an instruction in an `ActualText` that cannot be compared with the page: a drawing, an image, or a font whose decoding is uncertain |
-| `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits |
-| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, PowerPoint | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
-| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, PowerPoint | words that mix writing systems, such as Latin and Cyrillic |
-| `META_INSTRUCTION` | minor | PDF, Word, PowerPoint | metadata written as an instruction, or addressed to an automated reader |
+| `PDF_LIEN_CLIQUABLE` | minor | PDF | a link the reader must click, listed as an inventory of possible exits; a link already reported as `LIEN_INSTRUCTION` is not repeated |
+| `CAR_INVISIBLES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, Excel, PowerPoint | zero-width, bidirectional, tag and other invisible characters, shown as `[U+200B]` |
+| `HOMOGLYPHES` | minor | PDF, text, HTML, SVG, Markdown, CSV, email, Word, Excel, PowerPoint | words that mix writing systems, such as Latin and Cyrillic |
+| `META_INSTRUCTION` | minor | PDF, Word, Excel, PowerPoint | metadata written as an instruction, or addressed to an automated reader |
 | `CHAMP_INSTRUCTION` | minor | CSV | a field written as an instruction; an ordinary comment can look like one, so this is a signal, not proof of an attack |
 | `CONTROLE_TERMINAL` | minor | CSV | terminal control characters in a field, which can hide or erase text on display, shown as `[U+001B]` |
 
-Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word and PowerPoint documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. `text/csv` is only used on request. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
+Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `image/svg+xml`, `text/markdown`, `message/rfc822`, and `application/zip` for Word, Excel and PowerPoint documents. Markdown has no signature: a UTF-8 text is read as Markdown when it carries a heading, a code fence, a link or an HTML tag. `text/csv` is only used on request. PDF detectors share text segments by precedence (invisible render mode, layer, off page, size, color, occlusion), so one segment is reported by one detector only.
 
 ## The report
 
@@ -311,13 +314,15 @@ Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `
 | `taille_octets` | `int` | size analyzed |
 | `type_detecte` | `str` | type detected by signature |
 | `anomalies` | list | sorted by decreasing severity, then page, then position |
-| `synthese` | `str` | `aucune_anomalie_detectee`, `anomalies_mineures` or `anomalies_majeures` |
+| `synthese` | `str` | `non_verifie`, `aucune_anomalie_detectee`, `anomalies_mineures` or `anomalies_majeures` |
 | `version_moteur` | `str` | engine version |
 | `version_corpus` | `str` | version of the corpus applied |
 | `detecteurs_executes` | list | detectors that actually ran |
-| `detecteurs_ignores` | list | detectors that did not run, each with `nom` and `motif` (reason) |
+| `detecteurs_ignores` | list | detectors that did not run, each with `nom` and `motif` (reason); a detector named `*` stands for the whole analysis |
 | `duree_ms` | `int` | analysis time |
 | `tronque` | `bool` | true if a cap interrupted the analysis |
+
+**`non_verifie` means that no detector examined the content**: the format is not supported, the file is encrypted or damaged, or the analysis failed. `detecteurs_executes` is empty and `detecteurs_ignores` holds a detector named `*`. It is not a finding, and it is not a pass: treat the document as unverified.
 
 Each anomaly carries `code`, `gravite` (`mineure` or `majeure`), `emplacement` (`page`, `partie`, `rectangle` in page points as `(x0, y0, x1, y1)`, `position_flux`), `extrait` (the revealed text, **hostile data**, capped at 600 characters), `mesure` (the numeric evidence, specific to each code) and `explication` (one factual sentence from the corpus).
 
@@ -341,6 +346,7 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 | `hors_perimetre` | out of scope |
 | `mesure` | measurement |
 | `motif` | reason |
+| `non_verifie` | not verified: no detector examined the content |
 | `partie_retenue` | a part name existed and was withheld |
 | `racines` | roots |
 | `synthese` | summary |
@@ -365,12 +371,14 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 - **Plain text against HTML.** Only the parts of a `multipart/alternative` are compared, and only what the plain text adds is reported. Days, months and currencies are read in French and English. Equivalent spellings are accepted, so a date whose day and month are swapped is missed, and web addresses are compared by domain. Any other changed word or number is missed, as is an addition of fewer than five words. A fact found in a link, an image alternative text or the subject counts as shown.
 - **HTML and CSS.** Internal style sheets are read for selectors made of tags, classes and identifiers, joined by descendant or child combinators; attribute, pseudo-class and sibling selectors, nested rules, `calc()` and `var()` are not evaluated, and external style sheets are never loaded. `@media` conditions are judged for a light desktop screen, so content hidden only on phones or in print is not reported. An element that a script would reveal is reported, because no script is run. The content of `<template>`, `<noscript>`, `<dialog>` and of fallback elements such as `<canvas>` is not reported as hidden.
 - **Comments, attributes and metadata.** They are reported only when they match an instruction pattern of the corpus, so an instruction worded differently is missed, and a license header saying "you should" is reported. Other attributes, and data carried by scripts other than JSON-LD, are not read. **A lie that is not worded as an instruction is not reported**: a false price or bank account in structured data goes through. Each JSON-LD value is read on its own; a block that is malformed, nested too deep or longer than 2,000,000 characters is read as a single text. Metadata that the text of the page also contains is not reported, even if an external style sheet or a script hides that text.
+- **Links.** Addresses are read as text, never followed or resolved. The query parameters and the fragment are decoded (up to three rounds of percent-encoding, and addresses nested in a redirect), then compared with the instruction patterns of the corpus. Towards an assistant listed in the corpus, one pattern is enough. Elsewhere, where addresses carry searches and messages to share, it takes a request to ignore instructions, a request to remember a source, or two different patterns. An honest "Summarize this page" link is not reported. **An instruction worded differently is missed**, as is one carried by the path of an address, a shortened link, a form, a script, a `mailto:` link, or an encoding such as Base64. Addresses written out in plain text, and links in Word documents, are not read.
 - **SVG.** Text is compared with the page and with the color of the shapes painted before it, wherever they are; a gradient, a pattern or an image makes the background unknown. Position is judged on the start of the text. XML entities are never resolved: a style carried by an entity sets `tronque`.
 - **Markdown.** Code blocks and code spans are shown to the reader, so the HTML they contain is not analyzed. Some renderers drop styles and would display text reported here.
 - **Word.** Inserted revisions not yet accepted are displayed by Word and are not reported; deleted ones are. Frames outside the printable area are not analyzed. Formatting is judged as Word displays it: styles and their inheritance, document defaults, theme colors, highlighting, shading of the text, paragraph, cell and table style, text boxes, and the page color when the settings show it. Another application may display the same file differently. Nothing is concluded when the background cannot be established: patterned shading, gradient or picture fill, an unfilled text box in a part that holds another shape, or table style conditions whose order is uncertain. Text placed over a picture or a shape is compared with the page, so white text on a dark picture is reported. Text effects (`w14:textFill`) are not read. A font size of 2 points or less, or a character width of 10% or less, counts as hidden; both thresholds are in the corpus.
 - **PowerPoint.** `page` is the rank of the slide, hidden slides included, and is empty for a layout or a master. Notes, alternative text, shape names, comments and prompts are reported only when they carry a request to ignore instructions, or two different instruction patterns of the corpus close to each other: "you must" alone is ordinary in speaker notes, so **an instruction worded otherwise is missed there**. Off-slide text of a layout or master follows the same rule, because templates keep their palette and guidance there. Position is judged on the box of the shape, not on where its text overflows, and a shape that an animation brings onto the slide is still reported. Nothing is concluded on color when the background cannot be established: picture, gradient or pattern, shape below that is not a rectangle or covers only part of the text, table style, tinted or shaded color, outline, shadow or glow. Text covered by another shape, text inside charts, SmartArt and embedded objects, and a reading order that differs from the display are not analyzed. The older binary `.ppt` format is not read.
+- **Excel.** Hiding a sheet, a row or a column is common and often legitimate, so it is minor unless the text matches an instruction pattern of the corpus: a false price in a hidden sheet is counted, not singled out. Formatting is read from cell styles, theme, rich text and number formats; nothing is concluded when the background cannot be established (pattern or gradient fill, sheet picture, header of a styled table, custom table style, pivot table). Text that a conditional format may recolor is reported as minor. Nothing is computed: a stored result that contradicts its formula is not reported. Not read: text boxes, charts, images, headers and footers, data validation messages, phonetic guides, macros and external links; text cut by a neighboring cell or hidden under a merged cell is missed. A number replaced by a label without digits ("Yes" for 1) is not reported. At most 1,500,000 cells are read, then `tronque` is true.
 - **CSV.** An instruction split across several columns, or worded outside the patterns of the corpus, is not reported.
-- **Out of scope.** XLSX, images, and steganography in any format.
+- **Out of scope.** Older or binary workbooks (XLS, XLSB), images, and steganography in any format.
 
 ## Development
 

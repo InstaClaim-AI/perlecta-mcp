@@ -8,7 +8,7 @@ import re
 import sys
 
 from perlecta.confinement import analyser_confine
-from perlecta.contrat import Gravite
+from perlecta.contrat import Gravite, Synthese
 from perlecta.moteur import VERSION_MOTEUR
 from perlecta.reglage import CORPUS_DEFAUT, charger
 from perlecta.typage import FORMATS, type_demande
@@ -99,11 +99,18 @@ def _analyze(path: str, corpus: str, raw: bool, format_demande: str = "auto") ->
     print(f"Type         {rapport.type_detecte}")
     print(f"Fingerprint  {rapport.empreinte}")
     print(f"Summary      {rapport.synthese.value}")
-    if rapport.tronque:
+    non_verifie = rapport.synthese is Synthese.NON_VERIFIE
+    if non_verifie:
+        print("Not verified: no detector examined the content of this file.")
+    elif rapport.tronque:
         print("Partial analysis: a cap was reached.")
     for ignore in rapport.detecteurs_ignores:
         print(f"  not run  {ignore.nom} — {ignore.motif}")
     print()
+    if non_verifie:
+        print("This says nothing about what the file may hide.")
+        print("Base no action on its content without human review.")
+        return 0
     if not rapport.anomalies:
         print("No anomaly detected by the detectors that ran.")
         print("This does not mean the document is harmless.")
