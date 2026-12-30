@@ -101,7 +101,7 @@ def _rapport_degrade(
         taille_octets=len(octets),
         type_detecte=type_mime or detecter(octets),
         anomalies=(),
-        synthese=Synthese.AUCUNE,
+        synthese=Synthese.NON_VERIFIE,
         version_moteur=VERSION_MOTEUR,
         version_corpus=version_corpus,
         detecteurs_executes=(),
@@ -136,12 +136,16 @@ def depuis_dict(brut: dict[str, Any]) -> Rapport:
         )
         for a in brut["anomalies"]
     )
+    synthese = Synthese(brut["synthese"])
+    if synthese is Synthese.AUCUNE and not brut["detecteurs_executes"]:
+        # un rapport archive avant l'ajout de non_verifie
+        synthese = Synthese.NON_VERIFIE
     return Rapport(
         empreinte=brut["empreinte"],
         taille_octets=brut["taille_octets"],
         type_detecte=brut["type_detecte"],
         anomalies=anomalies,
-        synthese=Synthese(brut["synthese"]),
+        synthese=synthese,
         version_moteur=brut["version_moteur"],
         version_corpus=brut["version_corpus"],
         detecteurs_executes=tuple(brut["detecteurs_executes"]),

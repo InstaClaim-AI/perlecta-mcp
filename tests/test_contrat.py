@@ -46,6 +46,7 @@ def test_champs_du_detecteur_ignore() -> None:
 def test_valeurs_des_enumerations() -> None:
     assert {g.value for g in Gravite} == {"mineure", "majeure"}
     assert {s.value for s in Synthese} == {
+        "non_verifie",
         "aucune_anomalie_detectee",
         "anomalies_mineures",
         "anomalies_majeures",

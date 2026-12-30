@@ -25,11 +25,11 @@ Le confinement par limites de ressources ne remplace pas le confinement par cont
 | `taille_octets` | `int` | taille analysée |
 | `type_detecte` | `str` | type détecté par signature |
 | `anomalies` | `tuple[Anomalie, ...]` | ordonnées par gravité décroissante, puis page, puis position |
-| `synthese` | `Synthese` | `aucune_anomalie_detectee`, `anomalies_mineures`, `anomalies_majeures` |
+| `synthese` | `Synthese` | `non_verifie`, `aucune_anomalie_detectee`, `anomalies_mineures`, `anomalies_majeures` |
 | `version_moteur` | `str` | version de Perlecta |
 | `version_corpus` | `str` | version du corpus de motifs appliqué |
 | `detecteurs_executes` | `tuple[str, ...]` | ceux qui ont effectivement tourné |
-| `detecteurs_ignores` | `tuple[DetecteurIgnore, ...]` | ceux qui n'ont pas tourné, avec leur motif |
+| `detecteurs_ignores` | `tuple[DetecteurIgnore, ...]` | ceux qui n'ont pas tourné, avec leur motif ; le nom `*` vaut pour toute l'analyse |
 | `duree_ms` | `int` | durée de l'analyse |
 | `tronque` | `bool` | vrai si un plafond a interrompu l'analyse |
 
@@ -37,7 +37,11 @@ Le confinement par limites de ressources ne remplace pas le confinement par cont
 
 **`synthese` n'est pas un verdict de salubrité.** `aucune_anomalie_detectee` signifie que les détecteurs exécutés n'ont rien trouvé. La portée réelle de l'analyse se lit dans `detecteurs_executes`, `detecteurs_ignores` et `tronque`. Un intégrateur qui affiche la synthèse sans ces trois champs présente une analyse partielle comme complète.
 
-Les motifs d'ignorance commencent par une forme stable : `type non pris en charge : …`, `extra rendu absent : …`, `programme tesseract absent`, `plafond de duree atteint`, `document illisible : …`, `archive refusee : …`, `echec : …`.
+**`non_verifie` signifie qu'aucun détecteur n'a examiné le contenu** : format non pris en charge, fichier chiffré ou illisible, ou analyse en échec. `detecteurs_executes` est alors vide, et `detecteurs_ignores` porte un détecteur `*` avec son motif. Ce n'est ni une anomalie ni un feu vert : traitez le document comme non vérifié. `tronque` ne passe à vrai que si un plafond ou un échec a interrompu l'analyse.
+
+> **Changement du contrat, après la version 0.4.0.** La valeur `non_verifie` est nouvelle. Ces fichiers étaient rapportés en `aucune_anomalie_detectee`. Un intégrateur qui énumère les valeurs de `synthese` doit ajouter celle-ci ; celui qui traite déjà un détecteur `*` comme non vérifié est couvert. `depuis_dict()` d'une version antérieure refuse la nouvelle valeur (`ValueError`) ; la version actuelle relit en `non_verifie` un ancien rapport sans anomalie ni détecteur exécuté.
+
+Les motifs d'ignorance commencent par une forme stable : `type non pris en charge : …`, `extra rendu absent : …`, `programme tesseract absent`, `plafond de duree atteint`, `document illisible : …`, `archive refusee : …`, `echec : …`, `aucun detecteur n'a examine le contenu`.
 
 ## Anomalie
 
