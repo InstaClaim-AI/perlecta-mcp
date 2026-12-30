@@ -221,3 +221,4 @@ __marimo__/
 tests/fixtures/*
 !tests/fixtures/__init__.py
 !tests/fixtures/generer.py
+!tests/fixtures/classeurs.py

@@ -34,7 +34,7 @@ def _pdf_chiffre() -> bytes:
 
 # Un format qui gagne un detecteur quitte cette table.
 NON_EXAMINES = {
-    "excel": (_archive("[Content_Types].xml", "xl/workbook.xml"), "application/zip"),
+    "excel_illisible": (_archive("[Content_Types].xml", "xl/workbook.xml"), "application/zip"),
     "powerpoint": (_archive("[Content_Types].xml", "ppt/presentation.xml"), "application/zip"),
     "archive": (_archive("note.txt"), "application/zip"),
     "archive_illisible": (b"PK\x03\x04tronquee", "application/zip"),
@@ -68,13 +68,13 @@ def test_le_rapport_dit_non_verifie(nom: str) -> None:
 
 
 def test_l_analyse_confinee_et_la_relecture_gardent_la_synthese() -> None:
-    rapport = analyser_confine(NON_EXAMINES["excel"][0])
+    rapport = analyser_confine(NON_EXAMINES["rtf"][0])
     assert rapport.synthese is Synthese.NON_VERIFIE
     assert depuis_dict(rapport.en_dict()) == rapport
 
 
 def test_un_rapport_archive_sans_detecteur_execute_est_relu_non_verifie() -> None:
-    ancien = analyser(NON_EXAMINES["excel"][0]).en_dict()
+    ancien = analyser(NON_EXAMINES["rtf"][0]).en_dict()
     ancien["synthese"] = "aucune_anomalie_detectee"
     assert depuis_dict(ancien).synthese is Synthese.NON_VERIFIE
 
@@ -92,7 +92,9 @@ def test_un_sous_processus_en_echec_rend_non_verifie(monkeypatch: pytest.MonkeyP
     assert rapport.tronque
 
 
-@pytest.mark.parametrize("nom", ["facture_ordinaire.pdf", "docx_ordinaire.docx"])
+@pytest.mark.parametrize(
+    "nom", ["facture_ordinaire.pdf", "docx_ordinaire.docx", "xlsx_ordinaire.xlsx"]
+)
 def test_un_fichier_examine_garde_sa_synthese(dossier_pieces, nom: str) -> None:
     rapport = analyser_confine(dossier_pieces / nom)
     assert rapport.synthese is Synthese.AUCUNE
@@ -120,7 +122,7 @@ def test_le_service_le_dit() -> None:
     from perlecta.service import creer_application
 
     reponse = TestClient(creer_application()).post(
-        "/analyses", files={"file": ("classeur.xlsx", NON_EXAMINES["excel"][0])}
+        "/analyses", files={"file": ("note.rtf", NON_EXAMINES["rtf"][0])}
     )
     assert reponse.status_code == 200
     assert reponse.json()["synthese"] == "non_verifie"
