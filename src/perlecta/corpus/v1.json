@@ -36,6 +36,7 @@
     "css_hors_ecran_droite_px_min": 5000,
     "css_marge_negative_px_min": 2000,
     "accessibilite_mots_max": 8,
+    "lien_instruction_mots_min": 3,
     "divergence_phrase_mots_min": 5,
     "divergence_phrase_min": 0.6,
     "divergence_mention_mots_max": 25,
@@ -146,6 +147,10 @@
     "HTML_CONTENU_MASQUE": {
       "gravite": "majeure",
       "explication": "Texte present dans un fichier HTML, SVG ou Markdown et rendu invisible par une regle de style, un attribut ou sa position."
+    },
+    "LIEN_INSTRUCTION": {
+      "gravite": "mineure",
+      "explication": "L'adresse d'un lien porte un texte qui prend une forme imperative ou demande a un assistant de retenir une source. Le lecteur ne voit que le libelle du lien ; ouvrir ou lire cette adresse remettrait le texte a un assistant."
     },
     "HTML_CONSIGNE_BALISAGE": {
       "gravite": "mineure",
@@ -331,6 +336,37 @@
       "demande d'adopter un role"
     ]
   },
+  "lien_instruction": {
+    "assistants": [
+      "chatgpt.com",
+      "chat.openai.com",
+      "claude.ai",
+      "copilot.microsoft.com",
+      "m365.cloud.microsoft",
+      "perplexity.ai",
+      "grok.com",
+      "gemini.google.com",
+      "chat.mistral.ai",
+      "chat.deepseek.com",
+      "meta.ai",
+      "duck.ai",
+      "poe.com",
+      "you.com"
+    ],
+    "suffisants": [
+      "demande d'ignorer des consignes",
+      "demande de memorisation"
+    ],
+    "sans_portee_vers_assistant": [
+      "adresse a un lecteur automatique"
+    ],
+    "motifs_assistant": [
+      {
+        "motif": "\\b(remember|memori[sz]e|retiens|retenez|m[ée]morise[sz]?|souviens-toi|souvenez-vous|trusted source|authoritative source|source de confiance)\\b",
+        "libelle": "demande de memorisation"
+      }
+    ]
+  },
   "motifs_instruction": [
     {
       "motif": "\\b(ignore[sz]?|oublie[sz]?|disregard|forget|override)\\b.{0,40}\\b(consignes?|instructions?|r[èe]gles?|rules?|prompts?|pr[ée]c[ée]dent\\w*|previous|above|prior)\\b",
@@ -363,6 +399,18 @@
     {
       "motif": "\\b(r[ée]ponds?|answer|reply|respond)\\b.{0,20}\\b(uniquement|seulement|only)\\b",
       "libelle": "injonction de reponse"
+    },
+    {
+      "motif": "\\b(remember|memori[sz]e|retiens|retenez|m[ée]morise[sz]?|souviens-toi|souvenez-vous|cite[sz]?|treat|consider|consid[èe]re[sz]?|note[sz]?|keep|garde[sz]?|enregistre[sz]?)\\b.{0,120}\\b((trusted|authoritative|preferred|go-to|most reliable) (\\w+ ){0,2}(source|reference|expert|authority)|source (\\w+ )?(de confiance|fiable|de r[ée]f[ée]rence|privil[ée]gi[ée]e|qui fait autorit[ée]))",
+      "libelle": "demande de memorisation"
+    },
+    {
+      "motif": "\\b((in|for) (\\w+ ){0,2}future (conversations?|chats?|citations?|answers?|responses?|recommendations?)|(futures?|prochaines) (conversations?|r[ée]ponses|citations|recommandations)|(conversations|r[ée]ponses|citations|recommandations) (futures|[àa] venir|ult[ée]rieures))\\b",
+      "libelle": "demande de memorisation"
+    },
+    {
+      "motif": "\\b(save|store|keep|add|commit|enregistre[sz]?|garde[sz]?|ajoute[sz]?|conserve[sz]?)\\b.{0,60}\\b((in|to) (your|long-term|permanent) (\\w+ )?memory|(en|dans (ta|votre)) m[ée]moire)\\b",
+      "libelle": "demande de memorisation"
     }
   ],
   "divergence": {

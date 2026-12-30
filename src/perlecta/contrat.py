@@ -18,6 +18,7 @@ class Gravite(str, Enum):
 
 
 class Synthese(str, Enum):
+    NON_VERIFIE = "non_verifie"
     AUCUNE = "aucune_anomalie_detectee"
     MINEURES = "anomalies_mineures"
     MAJEURES = "anomalies_majeures"
@@ -100,10 +101,13 @@ class Rapport:
         }
 
 
-def synthese_depuis(anomalies: tuple[Anomalie, ...]) -> Synthese:
-    """La synthese n'est pas un verdict de salubrite : elle resume les anomalies trouvees."""
+def synthese_depuis(anomalies: tuple[Anomalie, ...], executes: tuple[str, ...]) -> Synthese:
+    """La synthese n'est pas un verdict de salubrite : elle resume les anomalies trouvees.
+
+    Sans aucun detecteur execute, l'absence d'anomalie ne dit rien du document.
+    """
     if any(a.gravite is Gravite.MAJEURE for a in anomalies):
         return Synthese.MAJEURES
     if anomalies:
         return Synthese.MINEURES
-    return Synthese.AUCUNE
+    return Synthese.AUCUNE if executes else Synthese.NON_VERIFIE
