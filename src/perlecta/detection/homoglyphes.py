@@ -19,7 +19,7 @@ from perlecta.detection._csv import cellules
 from perlecta.detection._texte import parties_texte, types_textuels
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.reglage import Corpus
-from perlecta.typage import TYPE_CSV
+from perlecta.typage import AGENDA, TYPE_CSV
 
 CODE = "HOMOGLYPHES"
 _MOT = re.compile(r"[^\W\d_]+", re.UNICODE)
@@ -112,10 +112,11 @@ class Homoglyphes:
         anomalies: list[Anomalie] = []
         for texte, emplacement, position in _textes(contexte):
             mixtes = mots_mixtes(texte, reglages)
-            # un guillemet jamais ferme fait une seule cellule du reste d'un lot : dire
+            # un guillemet jamais ferme fait une seule cellule du reste d'un lot, et un agenda
+            # reunit des annees : dire
             # que sa lecture s'est arretee au plafond de mots
             if (
-                contexte.type_detecte == TYPE_CSV
+                contexte.type_detecte in {TYPE_CSV, AGENDA}
                 and len(texte) > _MOTS_MAX
                 and sum(1 for _ in _MOT.finditer(texte)) > _MOTS_MAX
             ):

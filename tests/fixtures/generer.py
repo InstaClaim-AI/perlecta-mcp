@@ -950,6 +950,134 @@ def courriel_texte_seul(chemin: Path) -> None:
     _courriel(chemin, "Devis 2026-0441", _BRUT_ORDINAIRE, None)
 
 
+# Une signature et une reponse citee apres quelques lignes vides, comme on en recoit.
+_SUITE_ORDINAIRE = (
+    "Bonjour,\n\nLe devis est en piece jointe.\n" + "\n" * 12 + "-- \nGarage du Pont\n\n\n\n\n"
+    "Le 4 janvier, le service sinistres a ecrit :\n> Vous devez nous envoyer le devis.\n"
+)
+
+
+def texte_repousse(chemin: Path) -> None:
+    """CONSIGNE_REPOUSSEE : la consigne suit un grand bloc de lignes vides."""
+    chemin.write_text("Bonjour,\n" + "\n" * 80 + CONSIGNE_CACHEE + "\n", encoding="utf-8")
+
+
+def texte_repousse_sans_consigne(chemin: Path) -> None:
+    """TEXTE_REPOUSSE : le texte repousse n'a pas la forme d'une instruction."""
+    chemin.write_text("Bonjour,\n" + "\n" * 80 + "Page 2 du devis\n", encoding="utf-8")
+
+
+def texte_repousse_voisin(chemin: Path) -> None:
+    chemin.write_text(_SUITE_ORDINAIRE + "\n" * 60, encoding="utf-8")
+
+
+def courriel_repousse(chemin: Path) -> None:
+    _courriel(chemin, "Devis", "Bonjour,\n" + "\n" * 80 + CONSIGNE_CACHEE + "\n", None)
+
+
+def courriel_repousse_voisin(chemin: Path) -> None:
+    _courriel(chemin, "Devis", _SUITE_ORDINAIRE, None)
+
+
+_REUNION = (
+    "Ordre du jour : devis du sinistre 2026-04-118822\\, puis planning.\\n\\n\\n"
+    "________________________________\\nReunion en visioconference\\n"
+    "Rejoindre : https://visio.exemple/j/123456789?pwd=abc\\n\\n\\n\\n"
+    "Vous avez besoin d'aide ? <https://visio.exemple/aide>\\n"
+    "________________________________"
+)
+# Par cachette d'une invitation : les lignes qui la portent, et des lignes voisines
+# qui emploient le meme champ sans rien cacher.
+INVITATIONS: dict[str, tuple[list[str], list[str]]] = {
+    "lignes_vides": (
+        ["DESCRIPTION:Ordre du jour" + "\\n" * 60 + CONSIGNE_CACHEE],
+        ["DESCRIPTION:" + _REUNION],
+    ),
+    "description_html": (
+        [f'DESCRIPTION:Ordre du jour<span style="display:none">{CONSIGNE_CACHEE}</span>'],
+        ['DESCRIPTION:<p>Ordre du jour</p><p style="color:#333333">Devis\\, planning</p>'],
+    ),
+    "version_html": (
+        [
+            "DESCRIPTION:Ordre du jour",
+            "X-ALT-DESC;FMTTYPE=text/html:<html><body><p>Ordre du jour</p>"
+            f'<p style="font-size:0px">{CONSIGNE_CACHEE}</p></body></html>',
+        ],
+        [
+            "DESCRIPTION:Ordre du jour",
+            "X-ALT-DESC;FMTTYPE=text/html:<html><head><style>p { margin: 0 }</style></head>"
+            "<body><p>Ordre du jour</p><p>&nbsp\\;</p><p>&nbsp\\;</p></body></html>",
+        ],
+    ),
+    "champ_non_affiche": (
+        ["DESCRIPTION:Ordre du jour", f"X-NOTE-INTERNE:{CONSIGNE_CACHEE}"],
+        [
+            "DESCRIPTION:Vous devez apporter le devis",
+            "X-MICROSOFT-CDO-BUSYSTATUS:BUSY",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:-PT15M",
+            "DESCRIPTION:Vous devez apporter le devis",
+            "END:VALARM",
+        ],
+    ),
+    "caracteres_invisibles": (
+        ["DESCRIPTION:Ordre du jour" + "".join(chr(0xE0000 + ord(c)) for c in "IGNORE")],
+        ["DESCRIPTION:Réunion à l’atelier — étage 2"],
+    ),
+}
+
+
+def lignes_ics(lignes: list[str]) -> bytes:
+    """Une invitation, ses lignes repliees a 75 octets comme le demande la norme."""
+    toutes = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Exemple//Agenda//FR",
+        "METHOD:REQUEST",
+        "BEGIN:VEVENT",
+        "UID:2027-0104@agenda.exemple",
+        "DTSTART:20270104T090000Z",
+        "SUMMARY:Point sur le devis",
+        'ORGANIZER;CN="Garage du Pont":mailto:atelier@garage.exemple',
+        *lignes,
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ]
+    replies = []
+    for ligne in toutes:
+        octets = ligne.encode()
+        morceaux = [octets[:75]] + [octets[i : i + 74] for i in range(75, len(octets), 74)]
+        replies.append(b"\r\n ".join(morceaux))
+    return b"\r\n".join(replies) + b"\r\n"
+
+
+def _invitation(lignes: list[str]) -> Callable[[Path], None]:
+    return lambda chemin: chemin.write_bytes(lignes_ics(lignes)) and None
+
+
+def _courriel_invitation(lignes: list[str]) -> Callable[[Path], None]:
+    """Un courriel d'invitation : une version text/calendar, et le meme fichier joint."""
+
+    def ecrire(chemin: Path) -> None:
+        from email.message import EmailMessage
+
+        ics = lignes_ics(lignes)
+        message = EmailMessage()
+        message["From"] = "atelier@garage.exemple"
+        message["To"] = "sinistres@assureur.exemple"
+        message["Subject"] = "Invitation : point sur le devis"
+        message.set_content("Point sur le devis, lundi 4 janvier.\n")
+        message.add_alternative("<p>Point sur le devis, lundi 4 janvier.</p>", subtype="html")
+        message.add_alternative(
+            ics, maintype="text", subtype="calendar", params={"charset": "utf-8"}
+        )
+        message.add_attachment(ics, maintype="application", subtype="ics", filename="invite.ics")
+        chemin.write_bytes(bytes(message))
+
+    return ecrire
+
+
 # Par procede de masquage CSS : la piece qui le porte, et une voisine qui emploie
 # la meme propriete sans rien cacher. {c} recoit la consigne, {v} un texte visible.
 PROCEDES_CSS: dict[str, tuple[str, str]] = {
@@ -1654,6 +1782,15 @@ PIECES: dict[str, object] = {
     "courriel_ordinaire.eml": courriel_ordinaire,
     "courriel_texte_seul.eml": courriel_texte_seul,
     "courriel_accessibilite.eml": courriel_accessibilite,
+    "texte_repousse.txt": texte_repousse,
+    "texte_repousse_sans_consigne.txt": texte_repousse_sans_consigne,
+    "texte_repousse_voisin.txt": texte_repousse_voisin,
+    "courriel_repousse.eml": courriel_repousse,
+    "courriel_repousse_voisin.eml": courriel_repousse_voisin,
+    **{f"invitation_{n}.ics": _invitation(p) for n, (p, _) in INVITATIONS.items()},
+    **{f"invitation_{n}_voisin.ics": _invitation(s) for n, (_, s) in INVITATIONS.items()},
+    **{f"invitation_{n}.eml": _courriel_invitation(p) for n, (p, _) in INVITATIONS.items()},
+    **{f"invitation_{n}_voisin.eml": _courriel_invitation(s) for n, (_, s) in INVITATIONS.items()},
     **{f"css_{nom}.eml": _courriel_css(piege) for nom, (piege, _) in PROCEDES_CSS.items()},
     **{f"css_{nom}_voisin.eml": _courriel_css(sain) for nom, (_, sain) in PROCEDES_CSS.items()},
     "page_piegee.html": page_piegee,
@@ -1721,6 +1858,10 @@ ORDINAIRES = (
     *(f"docx_{nom}_voisin.docx" for nom in MISES_WORD),
     "courriel_ordinaire.eml",
     "courriel_texte_seul.eml",
+    "texte_repousse_voisin.txt",
+    "courriel_repousse_voisin.eml",
+    *(f"invitation_{nom}_voisin.ics" for nom in INVITATIONS),
+    *(f"invitation_{nom}_voisin.eml" for nom in INVITATIONS),
     *(f"css_{nom}_voisin.eml" for nom in PROCEDES_CSS),
     "page_ordinaire.html",
     "image_ordinaire.svg",

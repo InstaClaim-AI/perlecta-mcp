@@ -17,6 +17,7 @@ import re
 import unicodedata
 
 from perlecta.contrat import Anomalie
+from perlecta.detection._agenda import champs_html
 from perlecta.detection._courriel import alternatives_courriel, objet_courriel, parties_courriel
 from perlecta.detection._divergence import petits_ecarts
 from perlecta.detection._masquage import anomalie, anomalies_html
@@ -56,6 +57,12 @@ class EmlContenuMasque:
             if len(anomalies) >= corpus.plafonds.anomalies_max:
                 contexte.tronque = True
                 return anomalies[: corpus.plafonds.anomalies_max]
+
+        for partie_agenda, html in champs_html(contexte):
+            anomalies += anomalies_html(contexte, html, partie_agenda, CODE)
+        if len(anomalies) > corpus.plafonds.anomalies_max:
+            contexte.tronque = True
+            return anomalies[: corpus.plafonds.anomalies_max]
 
         if bruts and htmls:
             divergence = self._divergence(contexte, "\n".join(bruts), "\n".join(htmls))

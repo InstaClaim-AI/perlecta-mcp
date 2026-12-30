@@ -11,13 +11,14 @@ document, et donc des anomalies qui n'y sont pas.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from html import unescape
 from html.parser import HTMLParser
 
 from perlecta.detection.base import Contexte
-from perlecta.typage import TYPES_BALISES
+from perlecta.typage import AGENDA, TYPES_BALISES
 
 _PARTIES_MAX = 200
 
@@ -151,6 +152,64 @@ def texte_html(html: str) -> str:
     return analyseur.texte()
 
 
+class _LignesHtml(_TexteHtml):
+    """Le texte tel qu'il se met en lignes : une par saut ou par bloc ferme, meme vide."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._bloc_ferme = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._IGNORES:
+            self._ignore += 1
+        elif tag == "br":
+            self.morceaux.append("\n")
+            self._bloc_ferme = False
+        elif tag in self._BLOCS:
+            self._bloc_ferme = False
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._IGNORES:
+            self._ignore = max(0, self._ignore - 1)
+        elif tag in self._BLOCS and tag != "br" and not self._bloc_ferme:
+            self.morceaux.append("\n")
+            self._bloc_ferme = True
+
+    def handle_data(self, data: str) -> None:
+        super().handle_data(data)
+        if data.strip():
+            self._bloc_ferme = False
+
+
+def lignes_html(html: str, garder_les_sauts: bool) -> str:
+    """Le texte d'un HTML avec ses lignes vides. Les sauts de la source ne s'affichent pas,
+    sauf la ou le logiciel les garde."""
+    if not garder_les_sauts:
+        html = re.sub(r"[ \t\r\n\f]+", " ", html)
+    analyseur = _LignesHtml()
+    try:
+        analyseur.feed(html)
+        analyseur.close()
+    except Exception:
+        pass
+    return analyseur.texte()
+
+
+# --- Agenda -------------------------------------------------------------------
+
+
+def _agenda(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection._agenda import agendas, texte_agenda
+
+    return [PartieTexte(a.nom, None, texte_agenda(a)) for a in agendas(contexte)]
+
+
+inscrire_extracteur(AGENDA, _agenda)
+
+
 # --- Courriel -----------------------------------------------------------------
 
 
@@ -189,7 +248,7 @@ def _courriel(contexte: Contexte) -> list[PartieTexte]:
             continue
         texte = texte_html(contenu) if genre == "text/html" else contenu
         parties.append(PartieTexte(f"partie {numero} ({genre})", None, texte))
-    return parties
+    return parties + _agenda(contexte)
 
 
 inscrire_extracteur("message/rfc822", _courriel)
