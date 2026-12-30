@@ -18,9 +18,9 @@ from collections.abc import Iterator
 from typing import Any
 
 from perlecta.contrat import Anomalie
-from perlecta.detection._agenda import agendas, passage
+from perlecta.detection._agenda import agendas
 from perlecta.detection._courriel import parties_courriel
-from perlecta.detection._instructions import libelles_instruction
+from perlecta.detection._instructions import debut_instruction, libelles_instruction, passage
 from perlecta.detection._masquage import anomalie
 from perlecta.detection._texte import decoder_texte, lignes_html
 from perlecta.detection.base import Contexte, inscrire
@@ -113,7 +113,15 @@ class TexteRepousse:
             if motifs:
                 mesure["motifs"] = motifs
             code = CODE_CONSIGNE if motifs else CODE
-            anomalies.append(anomalie(contexte, code, partie, passage(contexte, repousse), mesure))
+            anomalies.append(
+                anomalie(
+                    contexte,
+                    code,
+                    partie,
+                    passage(contexte, repousse, debut_instruction(repousse, corpus)),
+                    mesure,
+                )
+            )
         return anomalies
 
 

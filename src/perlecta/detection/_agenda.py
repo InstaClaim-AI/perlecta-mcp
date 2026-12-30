@@ -15,12 +15,14 @@ import binascii
 import codecs
 import quopri
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from html import unescape
 from urllib.parse import unquote_to_bytes
 
 from perlecta.detection._courriel import agendas_joints
-from perlecta.detection._instructions import debut_instruction, libelles_instruction
+from perlecta.detection._instructions import debut_instruction, libelles_instruction, passage
+from perlecta.detection._liens import adresses_html
 from perlecta.detection._texte import decoder_texte, texte_html
 from perlecta.detection.base import Contexte
 from perlecta.reglage import Corpus
@@ -277,6 +279,17 @@ def champs_html(contexte: Contexte) -> list[tuple[str, str]]:
     return [(a.partie(c), c.valeur) for a in agendas(contexte) for c in a.champs if c.html]
 
 
+def adresses_agenda(contexte: Contexte) -> Iterator[tuple[str, str]]:
+    """Les adresses d'une invitation : son champ URL et les liens de ses champs HTML."""
+    for agenda in agendas(contexte):
+        for champ in agenda.champs:
+            if champ.nom == "URL":
+                yield agenda.partie(champ), champ.valeur
+            elif champ.html:
+                for adresse in adresses_html(champ.valeur):
+                    yield agenda.partie(champ), adresse
+
+
 def texte_agenda(agenda: Agenda) -> str:
     """Tout ce que dit l'agenda, references de caracteres resolues comme pour un HTML."""
     return "\n".join(unescape(c.valeur) for c in agenda.champs)
@@ -284,16 +297,6 @@ def texte_agenda(agenda: Agenda) -> str:
 
 def _mots(texte: str) -> str:
     return " " + re.sub(r"[\W_]+", " ", texte).strip().casefold() + " "
-
-
-def passage(contexte: Contexte, texte: str) -> str:
-    """Le texte, ou la part qui porte la consigne s'il depasse l'extrait."""
-    maximum = contexte.corpus.plafonds.extrait_caracteres_max
-    if len(texte) <= maximum:
-        return texte
-    contexte.tronque = True
-    debut = max(0, debut_instruction(texte, contexte.corpus) - maximum // 4)
-    return texte[debut : debut + maximum]
 
 
 def consignes_non_affichees(contexte: Contexte) -> list[tuple[str, str, str]]:
@@ -321,7 +324,13 @@ def consignes_non_affichees(contexte: Contexte) -> list[tuple[str, str, str]]:
                 )
             if _mots(texte_html(champ.valeur) if champ.html else valeur) in affiche:
                 continue
-            resultat.append((agenda.partie(champ), champ.nom[:_NOM_MAX], passage(contexte, valeur)))
+            resultat.append(
+                (
+                    agenda.partie(champ),
+                    champ.nom[:_NOM_MAX],
+                    passage(contexte, valeur, debut_instruction(valeur, contexte.corpus)),
+                )
+            )
             if len(resultat) > contexte.corpus.plafonds.anomalies_max:
                 return resultat
     return resultat

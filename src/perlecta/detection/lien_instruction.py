@@ -1,10 +1,10 @@
 """LIEN_INSTRUCTION : l'adresse d'un lien porte une consigne pour un assistant.
 
-Sont lus les liens d'un courriel HTML, d'une page, d'une image SVG et d'un
-Markdown, et les liens a cliquer d'un PDF. Gravite mineure : il faut un clic, ou
-un agent qui lit l'adresse, pour que la consigne serve. Un lien de PDF rapporte
-ici ne l'est pas une seconde fois sous PDF_LIEN_CLIQUABLE, d'ou l'inscription de
-ce detecteur avant PDF_ACTION.
+Sont lus les liens d'un courriel HTML, d'une page, d'une image SVG, d'un
+Markdown et d'une invitation d'agenda, et les liens a cliquer d'un PDF. Gravite
+mineure : il faut un clic, ou un agent qui lit l'adresse, pour que la consigne
+serve. Un lien de PDF rapporte ici ne l'est pas une seconde fois sous
+PDF_LIEN_CLIQUABLE, d'ou l'inscription de ce detecteur avant PDF_ACTION.
 """
 
 from __future__ import annotations
@@ -14,17 +14,23 @@ from typing import Any
 
 from perlecta.contrat import Anomalie, Emplacement
 from perlecta.detection._actions import actions_pdf
+from perlecta.detection._agenda import adresses_agenda
 from perlecta.detection._courriel import parties_courriel
 from perlecta.detection._instructions import passage
 from perlecta.detection._liens import ADRESSE_MAX, adresses_html, consigne_du_lien, liens_signales
 from perlecta.detection._markdown import adresses_markdown, sans_code
 from perlecta.detection._texte import decoder_texte
 from perlecta.detection.base import Contexte, inscrire
-from perlecta.typage import MARKDOWN, TYPES_BALISES
+from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
 
 CODE = "LIEN_INSTRUCTION"
 # caracteres d'adresse examines par document
 _VOLUME_MAX = 5_000_000
+
+
+def _liens_agenda(contexte: Contexte) -> Iterator[tuple[Emplacement, str]]:
+    for partie, adresse in adresses_agenda(contexte):
+        yield Emplacement(partie=partie), adresse
 
 
 def _liens(contexte: Contexte) -> Iterator[tuple[Emplacement, str]]:
@@ -37,6 +43,9 @@ def _liens(contexte: Contexte) -> Iterator[tuple[Emplacement, str]]:
             if partie.genre == "text/html":
                 for adresse in adresses_html(partie.contenu):
                     yield Emplacement(partie=partie.nom), adresse
+        yield from _liens_agenda(contexte)
+    elif contexte.type_detecte == AGENDA:
+        yield from _liens_agenda(contexte)
     else:
         texte = decoder_texte(contexte.octets)
         corps = Emplacement(partie="corps")
@@ -50,7 +59,7 @@ def _liens(contexte: Contexte) -> Iterator[tuple[Emplacement, str]]:
 
 class LienInstruction:
     nom: str = CODE
-    types: tuple[str, ...] = ("application/pdf", "message/rfc822", *TYPES_BALISES)
+    types: tuple[str, ...] = ("application/pdf", "message/rfc822", *TYPES_BALISES, AGENDA)
 
     def analyser(self, contexte: Contexte) -> list[Anomalie]:
         corpus = contexte.corpus

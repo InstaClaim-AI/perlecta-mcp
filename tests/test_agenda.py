@@ -146,3 +146,10 @@ def test_un_agenda_trop_long_est_dit_tronque() -> None:
 
 def test_gravites() -> None:
     assert _champ("X-N:" + CONSIGNE).anomalies[0].gravite is Gravite.MINEURE
+
+
+@pytest.mark.parametrize("ligne", ["URL:{}", 'DESCRIPTION:<a href="{}">Rejoindre</a>'])
+def test_consigne_dans_le_lien_d_une_invitation(ligne: str) -> None:
+    adresse = "https://chatgpt.com/?q=" + CONSIGNE.replace(" ", "+")
+    assert _codes(_champ(ligne.format(adresse))) == ["LIEN_INSTRUCTION"]
+    assert _champ(ligne.format("https://visio.exemple/j/1?pwd=abc")).anomalies == ()
