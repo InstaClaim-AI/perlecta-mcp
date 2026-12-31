@@ -60,7 +60,8 @@ def _en_ligne(texte: str, code: Callable[[str], str]) -> str:
             # \< s'affiche, \` n'ouvre pas de code
             morceaux.append("&lt;" if jeton == "\\<" else jeton)
         elif jeton.startswith("`"):
-            fermantes = suites[len(jeton)]
+            # apres \`, le reste de la suite ouvre du code : sa longueur peut manquer a la table
+            fermantes = suites.get(len(jeton), [])
             while fermantes and fermantes[-1] < position:
                 fermantes.pop()
             if fermantes:

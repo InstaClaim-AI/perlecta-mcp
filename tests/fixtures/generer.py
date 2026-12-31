@@ -1246,6 +1246,24 @@ def lisez_moi_ordinaire(chemin: Path) -> None:
     )
 
 
+def accents_echappes_piege(chemin: Path) -> None:
+    """HTML_CONTENU_MASQUE : \\`` faisait echouer la lecture de tout ce Markdown."""
+    chemin.write_text(
+        "# Outil de devis\n\nUn accent \\`` ici.\n\n"
+        f'<p style="display:none">{CONSIGNE_CACHEE}</p>\n',
+        encoding="utf-8",
+    )
+
+
+def accents_echappes_ordinaires(chemin: Path) -> None:
+    """Markdown voisin : les memes accents, et le HTML montre comme exemple de code."""
+    chemin.write_text(
+        "# Outil de devis\n\nUn accent \\`` ici.\n\n"
+        'Cacher un texte : \\``<p style="display:none">exemple</p>`.\n',
+        encoding="utf-8",
+    )
+
+
 # --- Consignes dans le balisage -----------------------------------------------
 
 _BALISAGE_PIEGE = (
@@ -1872,6 +1890,8 @@ PIECES: dict[str, object] = {
     "image_ordinaire.svg": image_ordinaire,
     "lisez_moi_piege.md": lisez_moi_piege,
     "lisez_moi_ordinaire.md": lisez_moi_ordinaire,
+    "accents_echappes_piege.md": accents_echappes_piege,
+    "accents_echappes_ordinaires.md": accents_echappes_ordinaires,
     "balisage_piege.html": balisage_piege_html,
     "balisage_ordinaire.html": balisage_ordinaire_html,
     "balisage_piege.eml": balisage_piege_courriel,
@@ -1949,6 +1969,7 @@ ORDINAIRES = (
     "page_ordinaire.html",
     "image_ordinaire.svg",
     "lisez_moi_ordinaire.md",
+    "accents_echappes_ordinaires.md",
     "balisage_ordinaire.html",
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",

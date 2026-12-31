@@ -25,6 +25,7 @@ from perlecta.contrat import (
     Gravite,
     Rapport,
     Synthese,
+    synthese_depuis,
 )
 from perlecta.moteur import VERSION_MOTEUR, Source, _lire
 from perlecta.reglage import CORPUS_DEFAUT, charger
@@ -136,10 +137,12 @@ def depuis_dict(brut: dict[str, Any]) -> Rapport:
         )
         for a in brut["anomalies"]
     )
+    executes = tuple(brut["detecteurs_executes"])
+    ignores = tuple(DetecteurIgnore(d["nom"], d["motif"]) for d in brut["detecteurs_ignores"])
     synthese = Synthese(brut["synthese"])
-    if synthese is Synthese.AUCUNE and not brut["detecteurs_executes"]:
-        # un rapport archive avant l'ajout de non_verifie
-        synthese = Synthese.NON_VERIFIE
+    if synthese is Synthese.AUCUNE:
+        # un rapport archive avant l'ajout de non_verifie, ou de son sens actuel
+        synthese = synthese_depuis((), executes, ignores)
     return Rapport(
         empreinte=brut["empreinte"],
         taille_octets=brut["taille_octets"],
@@ -148,10 +151,8 @@ def depuis_dict(brut: dict[str, Any]) -> Rapport:
         synthese=synthese,
         version_moteur=brut["version_moteur"],
         version_corpus=brut["version_corpus"],
-        detecteurs_executes=tuple(brut["detecteurs_executes"]),
-        detecteurs_ignores=tuple(
-            DetecteurIgnore(d["nom"], d["motif"]) for d in brut["detecteurs_ignores"]
-        ),
+        detecteurs_executes=executes,
+        detecteurs_ignores=ignores,
         duree_ms=brut["duree_ms"],
         tronque=brut["tronque"],
     )

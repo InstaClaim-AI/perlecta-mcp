@@ -101,13 +101,23 @@ class Rapport:
         }
 
 
-def synthese_depuis(anomalies: tuple[Anomalie, ...], executes: tuple[str, ...]) -> Synthese:
+# Tete du motif d'un detecteur prevu pour ce type, mais arrete par une exception.
+TETE_ECHEC = "echec : "
+
+
+def synthese_depuis(
+    anomalies: tuple[Anomalie, ...],
+    executes: tuple[str, ...],
+    ignores: tuple[DetecteurIgnore, ...] = (),
+) -> Synthese:
     """La synthese n'est pas un verdict de salubrite : elle resume les anomalies trouvees.
 
-    Sans aucun detecteur execute, l'absence d'anomalie ne dit rien du document.
+    Sans aucun detecteur execute, ou si l'un d'eux a echoue, l'absence d'anomalie
+    ne dit rien du document : l'echec a pu etre provoque pour cacher le reste.
     """
     if any(a.gravite is Gravite.MAJEURE for a in anomalies):
         return Synthese.MAJEURES
     if anomalies:
         return Synthese.MINEURES
-    return Synthese.AUCUNE if executes else Synthese.NON_VERIFIE
+    echec = any(isinstance(i.motif, str) and i.motif.startswith(TETE_ECHEC) for i in ignores)
+    return Synthese.AUCUNE if executes and not echec else Synthese.NON_VERIFIE
