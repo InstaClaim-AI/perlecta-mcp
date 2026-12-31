@@ -35,7 +35,10 @@ def _pdf_chiffre() -> bytes:
 # Un format qui gagne un detecteur quitte cette table.
 NON_EXAMINES = {
     "excel_illisible": (_archive("[Content_Types].xml", "xl/workbook.xml"), "application/zip"),
-    "powerpoint": (_archive("[Content_Types].xml", "ppt/presentation.xml"), "application/zip"),
+    "powerpoint_illisible": (
+        _archive("[Content_Types].xml", "ppt/presentation.xml"),
+        "application/zip",
+    ),
     "archive": (_archive("note.txt"), "application/zip"),
     "archive_illisible": (b"PK\x03\x04tronquee", "application/zip"),
     "ole": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600), "application/x-ole-storage"),

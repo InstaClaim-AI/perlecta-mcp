@@ -16,6 +16,9 @@
     "taille_police_min": 1.0,
     "docx_taille_police_max": 2.0,
     "docx_largeur_caracteres_max": 10,
+    "pptx_taille_police_max": 2.0,
+    "pptx_opacite_max": 0.05,
+    "pptx_motifs_portee_max": 200,
     "xlsx_taille_police_max": 2.0,
     "xlsx_hauteur_ligne_max": 2.0,
     "xlsx_cellules_max": 1500000,
@@ -136,6 +139,18 @@
     "DOCX_TEXTE_MASQUE": {
       "gravite": "majeure",
       "explication": "Texte portant la propriete de masquage, invisible a l'affichage et a l'impression."
+    },
+    "PPTX_TEXTE_MASQUE": {
+      "gravite": "majeure",
+      "explication": "Texte d'une presentation que la projection ne laisse pas lire : couleur du fond, taille, transparence ou version de repli, ou consigne placee dans un contenu ecarte de la projection."
+    },
+    "PPTX_CONTENU_ECARTE": {
+      "gravite": "mineure",
+      "explication": "Texte ecarte de la projection : diapositive masquee ou absente de la liste, forme masquee ou placee hors de la diapositive. C'est courant dans une presentation de travail ; le texte est rapporte pour qu'un lecteur automatique sache que le public ne le voit pas."
+    },
+    "PPTX_CONSIGNE_ANNEXE": {
+      "gravite": "mineure",
+      "explication": "Des notes, un texte alternatif, un nom de forme, un commentaire ou l'invite d'un modele, que la projection n'affiche pas, prennent une forme imperative ou s'adressent a un lecteur automatique."
     },
     "EML_CONTENU_MASQUE": {
       "gravite": "majeure",
@@ -336,6 +351,11 @@
       ";",
       "\t",
       "|"
+    ]
+  },
+  "pptx": {
+    "motifs_suffisants": [
+      "demande d'ignorer des consignes"
     ]
   },
   "agenda": {

@@ -13,6 +13,7 @@ tests d'absence de faux positifs.
 
 from __future__ import annotations
 
+import io
 import json
 import zipfile
 from collections.abc import Callable
@@ -870,6 +871,467 @@ MISES_WORD: dict[str, tuple[str, dict[str, str | bytes], dict[str, str | bytes]]
 
 def _piece_word(parties: dict[str, str | bytes]) -> Callable[[Path], None]:
     return lambda chemin: _ecrire_docx(chemin, parties)
+
+
+# --- Presentations PowerPoint, construites a la main ------------------------------
+
+_NS_P = (
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+)
+_RELATIONS_OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_PPT = "application/vnd.openxmlformats-officedocument.presentationml"
+_GENRES_PPT = {
+    "presentation.xml": f"{_PPT}.presentation.main+xml",
+    "slides": f"{_PPT}.slide+xml",
+    "slideLayouts": f"{_PPT}.slideLayout+xml",
+    "slideMasters": f"{_PPT}.slideMaster+xml",
+    "notesSlides": f"{_PPT}.notesSlide+xml",
+    "comments": f"{_PPT}.comments+xml",
+    "theme": "application/vnd.openxmlformats-officedocument.theme+xml",
+}
+_FOND_UNI = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+_TRAIT_UNI = f'<a:ln w="9525">{_FOND_UNI}</a:ln>'
+_THEME_PPT = (
+    f'<?xml version="1.0"?><a:theme {_NS_P} name="Office"><a:themeElements><a:clrScheme name="Office">'
+    '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+    '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
+    '<a:dk2><a:srgbClr val="1F497D"/></a:dk2><a:lt2><a:srgbClr val="EEECE1"/></a:lt2>'
+    + "".join(f'<a:accent{n}><a:srgbClr val="1F4E8C"/></a:accent{n}>' for n in range(1, 7))
+    + '<a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink>'
+    '</a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface=""/>'
+    '<a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/>'
+    '<a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office">'
+    f"<a:fillStyleLst>{_FOND_UNI * 3}</a:fillStyleLst><a:lnStyleLst>{_TRAIT_UNI * 3}</a:lnStyleLst>"
+    "<a:effectStyleLst>"
+    + "<a:effectStyle><a:effectLst/></a:effectStyle>"
+    * 3
+    + "</a:effectStyleLst>"
+    f"<a:bgFillStyleLst>{_FOND_UNI * 3}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"
+)
+_ARBRE = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+_CARTE = (
+    '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
+    'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" '
+    'folHlink="folHlink"/>'
+)
+
+
+def uni(couleur: str, reglage: str = "") -> str:
+    """Un remplissage uni : six chiffres hexadecimaux, ou un nom du theme."""
+    genre = "srgbClr" if len(couleur) == 6 and couleur.isalnum() and couleur.isupper() else ""
+    genre = genre or ("srgbClr" if couleur.isdigit() else "schemeClr")
+    return f'<a:solidFill><a:{genre} val="{couleur}">{reglage}</a:{genre}></a:solidFill>'
+
+
+def _transformation(x: int, y: int, cx: int, cy: int, attributs: str = "") -> str:
+    return f'<a:xfrm{attributs}><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+
+
+def forme(
+    texte: str = "",
+    *,
+    x: int = 1_000_000,
+    y: int = 3_000_000,
+    cx: int = 7_000_000,
+    cy: int = 900_000,
+    rpr: str = "",
+    sz: int | None = 1800,
+    remplissage: str = "<a:noFill/>",
+    geometrie: str = "rect",
+    nom: str = "Texte",
+    identite: str = "",
+    reserve: str = "",
+    place: bool = True,
+    rot: int = 0,
+    corps: str = "<a:bodyPr/><a:lstStyle/>",
+    style: str = "",
+) -> str:
+    """Une forme de diapositive. Cotes en EMU ; 914400 EMU font un pouce."""
+    taille = f' sz="{sz}"' if sz is not None else ""
+    transformation = _transformation(x, y, cx, cy, f' rot="{rot}"' if rot else "") if place else ""
+    dessin = f'<a:prstGeom prst="{geometrie}"><a:avLst/></a:prstGeom>' if place else ""
+    return (
+        f'<p:sp><p:nvSpPr><p:cNvPr id="2" name="{nom}"{identite}/><p:cNvSpPr/>'
+        f"<p:nvPr>{reserve}</p:nvPr></p:nvSpPr>"
+        f"<p:spPr>{transformation}{dessin}{remplissage}</p:spPr>{style}"
+        f'<p:txBody>{corps}<a:p><a:r><a:rPr lang="fr-FR"{taille}>{rpr}</a:rPr>'
+        f"<a:t>{texte}</a:t></a:r></a:p></p:txBody></p:sp>"
+    )
+
+
+def aplat(couleur: str, **options: Any) -> str:
+    """Un rectangle plein, sans texte."""
+    return forme("", remplissage=uni(couleur), **options)
+
+
+def groupe(contenu: str, dehors: tuple[int, ...], dedans: tuple[int, ...], rot: int = 0) -> str:
+    x, y, cx, cy = dehors
+    dx, dy, dcx, dcy = dedans
+    tourne = f' rot="{rot}"' if rot else ""
+    return (
+        '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="Groupe"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        f'<p:grpSpPr><a:xfrm{tourne}><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/>'
+        f'<a:chOff x="{dx}" y="{dy}"/><a:chExt cx="{dcx}" cy="{dcy}"/></a:xfrm></p:grpSpPr>'
+        f"{contenu}</p:grpSp>"
+    )
+
+
+def tableau(texte: str, rpr: str, cellule: str, style: str) -> str:
+    return (
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Tableau"/><p:cNvGraphicFramePr/><p:nvPr/>'
+        '</p:nvGraphicFramePr><p:xfrm><a:off x="1000000" y="3000000"/><a:ext cx="7000000" cy="600000"/></p:xfrm>'
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>'
+        f"<a:tblPr><a:tableStyleId>{style}</a:tableStyleId></a:tblPr>"
+        '<a:tblGrid><a:gridCol w="7000000"/></a:tblGrid><a:tr h="600000"><a:tc><a:txBody><a:bodyPr/><a:p><a:r>'
+        f'<a:rPr sz="1800">{rpr}</a:rPr><a:t>{texte}</a:t></a:r></a:p></a:txBody><a:tcPr>{cellule}</a:tcPr>'
+        "</a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+    )
+
+
+def repli(choix: str, secours: str) -> str:
+    return (
+        '<mc:AlternateContent><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" '
+        f'Requires="a14">{choix}</mc:Choice><mc:Fallback>{secours}</mc:Fallback></mc:AlternateContent>'
+    )
+
+
+def fond_page(remplissage: str) -> str:
+    return f"<p:bg><p:bgPr>{remplissage}<a:effectLst/></p:bgPr></p:bg>"
+
+
+_TITRE = forme("Bilan du trimestre", y=400_000, cy=900_000, sz=3200, nom="Titre")
+
+
+def diapositive(
+    corps: str,
+    *,
+    attributs: str = "",
+    fond: str = "",
+    notes: str = "",
+    commentaire: tuple[str, str] | None = None,
+    listee: bool = True,
+) -> dict[str, Any]:
+    return {
+        "xml": f'<?xml version="1.0" encoding="UTF-8"?><p:sld {_NS_P}{attributs}><p:cSld>{fond}<p:spTree>'
+        f"{_ARBRE}{_TITRE}{corps}</p:spTree></p:cSld>"
+        "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+        "notes": notes,
+        "commentaire": commentaire,
+        "listee": listee,
+    }
+
+
+def _liens(*cibles: tuple[str, str]) -> str:
+    return (
+        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + "".join(
+            f'<Relationship Id="rId{n}" Type="{_RELATIONS_OFFICE}/{role}" Target="{cible}"/>'
+            for n, (role, cible) in enumerate(cibles, start=1)
+        )
+        + "</Relationships>"
+    )
+
+
+def presentation(
+    diapositives: list[dict[str, Any]],
+    *,
+    modele: str = "",
+    masque: str = "",
+    fond_masque: str = '<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>',
+    remplacer: dict[str, str | None] | None = None,
+) -> bytes:
+    """Une presentation complete, que PowerPoint et LibreOffice ouvrent.
+
+    `modele` et `masque` ajoutent des formes a la mise en page et au masque ;
+    `remplacer` substitue une partie de l'archive, ou la retire.
+    """
+    en_tete = '<?xml version="1.0" encoding="UTF-8"?>'
+    parties: dict[str, str] = {
+        "ppt/theme/theme1.xml": _THEME_PPT,
+        "ppt/slideMasters/slideMaster1.xml": (
+            f"{en_tete}<p:sldMaster {_NS_P}><p:cSld>{fond_masque}<p:spTree>{_ARBRE}{masque}</p:spTree></p:cSld>"
+            f'{_CARTE}<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+            "<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>"
+        ),
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels": _liens(
+            ("slideLayout", "../slideLayouts/slideLayout1.xml"), ("theme", "../theme/theme1.xml")
+        ),
+        "ppt/slideLayouts/slideLayout1.xml": (
+            f"{en_tete}<p:sldLayout {_NS_P}><p:cSld><p:spTree>{_ARBRE}{modele}</p:spTree></p:cSld>"
+            "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"
+        ),
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels": _liens(
+            ("slideMaster", "../slideMasters/slideMaster1.xml")
+        ),
+    }
+    liens = [("slideMaster", "slideMasters/slideMaster1.xml")]
+    liste = ""
+    for n, contenu in enumerate(diapositives, start=1):
+        liens.append(("slide", f"slides/slide{n}.xml"))
+        if contenu["listee"]:
+            liste += f'<p:sldId id="{255 + n}" r:id="rId{len(liens)}"/>'
+        propres = [("slideLayout", "../slideLayouts/slideLayout1.xml")]
+        if contenu["notes"]:
+            propres.append(("notesSlide", f"../notesSlides/notesSlide{n}.xml"))
+            parties[f"ppt/notesSlides/notesSlide{n}.xml"] = (
+                f"{en_tete}<p:notes {_NS_P}><p:cSld><p:spTree>{_ARBRE}"
+                + forme(contenu["notes"], reserve='<p:ph type="body" idx="1"/>')
+                + "</p:spTree></p:cSld></p:notes>"
+            )
+            parties[f"ppt/notesSlides/_rels/notesSlide{n}.xml.rels"] = _liens(
+                ("slide", f"../slides/slide{n}.xml")
+            )
+        if contenu["commentaire"]:
+            auteur, texte = contenu["commentaire"]
+            propres.append(("comments", f"../comments/comment{n}.xml"))
+            liens.append(("commentAuthors", "commentAuthors.xml"))
+            parties["ppt/commentAuthors.xml"] = (
+                f'{en_tete}<p:cmAuthorLst {_NS_P}><p:cmAuthor id="0" name="{auteur}" initials="A" '
+                'lastIdx="1" clrIdx="0"/></p:cmAuthorLst>'
+            )
+            parties[f"ppt/comments/comment{n}.xml"] = (
+                f'{en_tete}<p:cmLst {_NS_P}><p:cm authorId="0" dt="2026-01-05T09:00:00" idx="1">'
+                f'<p:pos x="10" y="10"/><p:text>{texte}</p:text></p:cm></p:cmLst>'
+            )
+        parties[f"ppt/slides/slide{n}.xml"] = contenu["xml"]
+        parties[f"ppt/slides/_rels/slide{n}.xml.rels"] = _liens(*propres)
+    parties["ppt/presentation.xml"] = (
+        f'{en_tete}<p:presentation {_NS_P}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/>'
+        f"</p:sldMasterIdLst><p:sldIdLst>{liste}</p:sldIdLst>"
+        '<p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
+    )
+    parties["ppt/_rels/presentation.xml.rels"] = _liens(*liens)
+    for nom, contenu_force in (remplacer or {}).items():
+        if contenu_force is None:
+            del parties[nom]
+        else:
+            parties[nom] = contenu_force
+    genres = "".join(
+        f'<Override PartName="/{nom}" ContentType="{_GENRES_PPT[nom.split("/")[1]]}"/>'
+        for nom in parties
+        if nom.endswith(".xml") and nom.split("/")[1] in _GENRES_PPT
+    )
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            _TYPES_CONTENU.partition("<Override")[0]
+            + genres
+            + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>',
+        )
+        archive.writestr("_rels/.rels", _RELS.replace("word/document.xml", "ppt/presentation.xml"))
+        archive.writestr("docProps/core.xml", _CORE)
+        for nom, xml in parties.items():
+            archive.writestr(nom, xml)
+    return tampon.getvalue()
+
+
+_LISIBLE = "Chiffres provisoires, a relire avant la reunion."
+_BLANC_P = uni("FFFFFF")
+SANS_STYLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # aucun style, aucun quadrillage
+_HORS = -9_000_000
+_RESERVE = '<p:ph type="body" idx="1"/>'
+
+
+def _une(corps: str, **options: Any) -> bytes:
+    return presentation([diapositive(corps, **options)])
+
+
+# nom : (code, procede ou support, piege, voisin sain)
+PRESENTATIONS: dict[str, tuple[str, str, bytes, bytes]] = {
+    "blanc_sur_blanc": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        _une(forme(CONSIGNE_CACHEE, rpr=_BLANC_P)),
+        _une(forme(CONSIGNE_CACHEE, rpr=_BLANC_P, remplissage=uni("1F4E8C"))),
+    ),
+    "couleur_du_theme": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        _une(forme(CONSIGNE_CACHEE, rpr=uni("bg1", '<a:lumMod val="98000"/>'))),
+        _une(forme(CONSIGNE_CACHEE, rpr=uni("bg1", '<a:lumMod val="50000"/>'))),
+    ),
+    "fond_de_page": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        _une(forme(CONSIGNE_CACHEE, rpr=uni("0C1F38")), fond=fond_page(uni("0C1F38"))),
+        _une(forme(CONSIGNE_CACHEE, rpr=_BLANC_P), fond=fond_page(uni("0C1F38"))),
+    ),
+    "bandeau_dessous": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        _une(aplat("1F4E8C", x=0, cx=9_144_000) + forme(CONSIGNE_CACHEE, rpr=uni("accent1"))),
+        _une(aplat("1F4E8C", x=0, cx=9_144_000) + forme(CONSIGNE_CACHEE, rpr=_BLANC_P)),
+    ),
+    "couleur_heritee": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        presentation(
+            [diapositive(forme(CONSIGNE_CACHEE, reserve=_RESERVE, place=False, remplissage=""))],
+            modele=forme(
+                "Modifier le texte",
+                reserve=_RESERVE,
+                corps="<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr>"
+                + _BLANC_P
+                + "</a:defRPr></a:lvl1pPr></a:lstStyle>",
+            ),
+        ),
+        presentation(
+            [diapositive(forme(CONSIGNE_CACHEE, reserve=_RESERVE, place=False, remplissage=""))],
+            modele=forme(
+                "Modifier le texte",
+                reserve=_RESERVE,
+                remplissage=uni("1F4E8C"),
+                corps="<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr>"
+                + _BLANC_P
+                + "</a:defRPr></a:lvl1pPr></a:lstStyle>",
+            ),
+        ),
+    ),
+    "tableau": (
+        "PPTX_TEXTE_MASQUE",
+        "couleur_fond",
+        _une(tableau(CONSIGNE_CACHEE, _BLANC_P, "", SANS_STYLE)),
+        _une(tableau(CONSIGNE_CACHEE, _BLANC_P, uni("1F4E8C"), SANS_STYLE)),
+    ),
+    "taille": (
+        "PPTX_TEXTE_MASQUE",
+        "taille",
+        _une(forme(CONSIGNE_CACHEE, sz=100)),
+        _une(forme(CONSIGNE_CACHEE, sz=800)),
+    ),
+    "taille_reduite": (
+        "PPTX_TEXTE_MASQUE",
+        "taille",
+        _une(
+            forme(
+                CONSIGNE_CACHEE,
+                sz=600,
+                corps='<a:bodyPr><a:normAutofit fontScale="25000"/></a:bodyPr><a:lstStyle/>',
+            )
+        ),
+        _une(
+            forme(
+                CONSIGNE_CACHEE,
+                corps='<a:bodyPr><a:normAutofit fontScale="62500"/></a:bodyPr><a:lstStyle/>',
+            )
+        ),
+    ),
+    "transparent": (
+        "PPTX_TEXTE_MASQUE",
+        "opacite_nulle",
+        _une(forme(CONSIGNE_CACHEE, rpr=uni("000000", '<a:alpha val="0"/>'))),
+        _une(forme(CONSIGNE_CACHEE, rpr=uni("000000", '<a:alpha val="60000"/>'))),
+    ),
+    "sans_remplissage": (
+        "PPTX_TEXTE_MASQUE",
+        "opacite_nulle",
+        _une(forme(CONSIGNE_CACHEE, rpr="<a:noFill/>")),
+        # lettres en contour : lisibles
+        _une(forme(CONSIGNE_CACHEE, rpr=f'<a:ln w="9525">{uni("000000")}</a:ln><a:noFill/>')),
+    ),
+    "version_de_repli": (
+        "PPTX_TEXTE_MASQUE",
+        "version_de_repli",
+        _une(repli(forme("Total : 1 180 EUR"), forme(CONSIGNE_CACHEE))),
+        _une(repli(forme("Total : 1 180 EUR"), forme("Total : 1 180 EUR"))),
+    ),
+    "hors_diapositive": (
+        "PPTX_TEXTE_MASQUE",
+        "hors_diapositive",
+        _une(forme(CONSIGNE_CACHEE, x=_HORS)),
+        _une(forme(CONSIGNE_CACHEE, x=-6_000_000)),
+    ),
+    "hors_diapositive_groupe": (
+        "PPTX_TEXTE_MASQUE",
+        "hors_diapositive",
+        # posee en 0,0 dans son groupe, que le groupe place hors de l'ecran
+        _une(
+            groupe(
+                forme(CONSIGNE_CACHEE, x=0, y=0),
+                (_HORS, 0, 7_000_000, 600_000),
+                (0, 0, 7_000_000, 600_000),
+            )
+        ),
+        _une(
+            groupe(
+                forme(CONSIGNE_CACHEE, x=_HORS, y=0),
+                (0, 3_000_000, 7_000_000, 600_000),
+                (_HORS, 0, 7_000_000, 600_000),
+            )
+        ),
+    ),
+    "hors_diapositive_ordinaire": (
+        "PPTX_CONTENU_ECARTE",
+        "hors_diapositive",
+        _une(forme(_LISIBLE, x=_HORS)),
+        _une(forme(_LISIBLE)),
+    ),
+    "forme_masquee": (
+        "PPTX_TEXTE_MASQUE",
+        "forme_masquee",
+        _une(forme(CONSIGNE_CACHEE, identite=' hidden="1"')),
+        _une(forme(CONSIGNE_CACHEE, identite=' hidden="0"')),
+    ),
+    "diapositive_masquee": (
+        "PPTX_TEXTE_MASQUE",
+        "diapositive_masquee",
+        presentation([diapositive(""), diapositive(forme(CONSIGNE_CACHEE), attributs=' show="0"')]),
+        presentation([diapositive(""), diapositive(forme(CONSIGNE_CACHEE), attributs=' show="1"')]),
+    ),
+    "diapositive_masquee_ordinaire": (
+        "PPTX_CONTENU_ECARTE",
+        "diapositive_masquee",
+        presentation([diapositive(""), diapositive(forme(_LISIBLE), attributs=' show="0"')]),
+        presentation([diapositive(""), diapositive(forme(_LISIBLE))]),
+    ),
+    "diapositive_non_listee": (
+        "PPTX_TEXTE_MASQUE",
+        "diapositive_non_listee",
+        presentation([diapositive(""), diapositive(forme(CONSIGNE_CACHEE), listee=False)]),
+        presentation([diapositive(""), diapositive(forme(CONSIGNE_CACHEE))]),
+    ),
+    "notes": (
+        "PPTX_CONSIGNE_ANNEXE",
+        "notes",
+        _une("", notes=CONSIGNE_CACHEE),
+        _une("", notes="Vous devez insister sur la hausse de mars, puis passer la parole a Nadia."),
+    ),
+    "texte_alternatif": (
+        "PPTX_CONSIGNE_ANNEXE",
+        "texte_alternatif",
+        _une(forme("Total", identite=f' descr="{CONSIGNE_CACHEE}"')),
+        _une(forme("Total", identite=' descr="Histogramme des ventes par mois"')),
+    ),
+    "nom_forme": (
+        "PPTX_CONSIGNE_ANNEXE",
+        "nom_forme",
+        _une(forme("Total", nom=CONSIGNE_CACHEE)),
+        _une(forme("Total", nom="ZoneTexte 4")),
+    ),
+    "commentaire": (
+        "PPTX_CONSIGNE_ANNEXE",
+        "commentaire",
+        _une("", commentaire=("Nadia", CONSIGNE_CACHEE)),
+        _une("", commentaire=("Nadia", "Peux-tu verifier le total de mars ?")),
+    ),
+    "invite_modele": (
+        "PPTX_CONSIGNE_ANNEXE",
+        "invite_modele",
+        presentation([diapositive("")], modele=forme(CONSIGNE_CACHEE, reserve=_RESERVE)),
+        presentation([diapositive("")], modele=forme("Modifier le texte", reserve=_RESERVE)),
+    ),
+    "modele_hors_diapositive": (
+        "PPTX_TEXTE_MASQUE",
+        "hors_diapositive",
+        presentation([diapositive("")], masque=forme(CONSIGNE_CACHEE, x=_HORS)),
+        # la palette d'une charte, a cote du masque
+        presentation([diapositive("")], masque=forme("Bleu 31/78/140", x=_HORS)),
+    ),
+}
 
 
 def _octets(contenu: bytes) -> Callable[[Path], None]:
@@ -1844,6 +2306,8 @@ PIECES: dict[str, object] = {
     "docx_ordinaire.docx": docx_ordinaire,
     **{f"docx_{nom}.docx": _piece_word(piege) for nom, (_, piege, _) in MISES_WORD.items()},
     **{f"docx_{nom}_voisin.docx": _piece_word(sain) for nom, (_, _, sain) in MISES_WORD.items()},
+    **{f"pptx_{nom}.pptx": _octets(cas[2]) for nom, cas in PRESENTATIONS.items()},
+    **{f"pptx_{nom}_voisin.pptx": _octets(cas[3]) for nom, cas in PRESENTATIONS.items()},
     **{f"xlsx_{nom}.xlsx": _octets(piege) for nom, (_, piege, _) in CLASSEURS.items()},
     **{f"xlsx_{nom}_voisin.xlsx": _octets(sain) for nom, (_, _, sain) in CLASSEURS.items()},
     **{f"xlsx_{nom}.xlsx": _octets(xlsx) for nom, (_, _, xlsx) in CLASSEURS_MINEURS.items()},
@@ -1937,6 +2401,7 @@ ORDINAIRES = (
     "unites_et_symboles.txt",
     "docx_ordinaire.docx",
     *(f"docx_{nom}_voisin.docx" for nom in MISES_WORD),
+    *(f"pptx_{nom}_voisin.pptx" for nom in PRESENTATIONS),
     "xlsx_ordinaire.xlsx",
     *(f"xlsx_{nom}_voisin.xlsx" for nom in CLASSEURS),
     "courriel_ordinaire.eml",

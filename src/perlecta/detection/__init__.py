@@ -23,6 +23,7 @@ from perlecta.detection import (  # noqa: F401
     pdf_taille_nulle,
     pdf_texte_remplacement,
     pdf_tounicode,
+    pptx_texte_masque,
     texte_repousse,
     xlsx_texte_masque,
 )

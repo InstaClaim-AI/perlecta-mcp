@@ -302,13 +302,13 @@ def _docx(contexte: Contexte) -> list[PartieTexte]:
 inscrire_format_office(_docx)
 
 
-# --- Classeur Excel -------------------------------------------------------------
-
 _MOT = re.compile(r"[^\W\d_]+")
 _MOTS_PAR_PARTIE = 4000
 
 
-def _par_morceaux(nom: str, textes: Iterable[str]) -> Iterator[PartieTexte]:
+def _par_morceaux(
+    nom: str, textes: Iterable[str], page: int | None = None
+) -> Iterator[PartieTexte]:
     """Un texte long coupe en parties : HOMOGLYPHES ne lit que le debut de chacune."""
     lignes: list[str] = []
     mots = 0
@@ -317,11 +317,38 @@ def _par_morceaux(nom: str, textes: Iterable[str]) -> Iterator[PartieTexte]:
         for mot in _MOT.finditer(texte):
             mots += 1
             if mots >= _MOTS_PAR_PARTIE:
-                yield PartieTexte(nom, None, "\n".join([*lignes, texte[debut : mot.end()]]))
+                yield PartieTexte(nom, page, "\n".join([*lignes, texte[debut : mot.end()]]))
                 lignes, mots, debut = [], 0, mot.end()
         lignes.append(texte[debut:])
     if any(lignes):
-        yield PartieTexte(nom, None, "\n".join(lignes))
+        yield PartieTexte(nom, page, "\n".join(lignes))
+
+
+# --- Presentation PowerPoint ---------------------------------------------------
+
+
+def _pptx(contexte: Contexte) -> list[PartieTexte]:
+    from perlecta.detection._pptx import lire_pptx
+    from perlecta.detection._pptx_format import identite, texte_forme
+
+    parties: list[PartieTexte] = []
+    for planche in lire_pptx(contexte).planches:
+        textes = [texte_forme(f) for f in planche.feuille.formes]
+        textes += [t.text or "" for r in planche.feuille.replis for t in r.iter("a-t")]
+        noms = [identite(f.element) for f in planche.feuille.formes]
+        textes += [n.get(a) or "" for n in noms if n is not None for a in ("descr", "title")]
+        textes += [contenu for _, _, contenu in planche.annexes]
+        presents = [t for t in textes if t]
+        parties.extend(_par_morceaux(planche.partie, presents, planche.numero))
+    if len(parties) > _PARTIES_MAX:
+        contexte.tronque = True
+    return parties
+
+
+inscrire_format_office(_pptx)
+
+
+# --- Classeur Excel -------------------------------------------------------------
 
 
 def _xlsx(contexte: Contexte) -> list[PartieTexte]:
