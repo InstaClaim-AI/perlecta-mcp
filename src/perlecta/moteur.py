@@ -12,7 +12,14 @@ import time
 from pathlib import Path
 from typing import IO
 
-from perlecta.contrat import Anomalie, DetecteurIgnore, Gravite, Rapport, synthese_depuis
+from perlecta.contrat import (
+    TETE_ECHEC,
+    Anomalie,
+    DetecteurIgnore,
+    Gravite,
+    Rapport,
+    synthese_depuis,
+)
 from perlecta.detection import Contexte, Indisponible, registre
 from perlecta.reglage import CORPUS_DEFAUT, charger
 from perlecta.typage import detecter
@@ -76,7 +83,7 @@ def analyser(
         except Indisponible as err:
             ignores.append(DetecteurIgnore(detecteur.nom, str(err)))
         except Exception as err:  # un detecteur en echec n'interrompt pas l'analyse
-            ignores.append(DetecteurIgnore(detecteur.nom, f"echec : {type(err).__name__}"))
+            ignores.append(DetecteurIgnore(detecteur.nom, TETE_ECHEC + type(err).__name__))
             contexte.tronque = True
 
     if not executes:
@@ -99,7 +106,7 @@ def analyser(
         taille_octets=len(octets),
         type_detecte=type_detecte,
         anomalies=ordonnees,
-        synthese=synthese_depuis(ordonnees, tuple(executes)),
+        synthese=synthese_depuis(ordonnees, tuple(executes), tuple(ignores)),
         version_moteur=VERSION_MOTEUR,
         version_corpus=corpus.version,
         detecteurs_executes=tuple(executes),

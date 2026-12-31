@@ -28,6 +28,7 @@ def _procedes(texte: str) -> list[str]:
             ["svg_non_affiche", "couleur_fond", "hors_ecran", "couleur_fond"],
         ),
         ("lisez_moi_piege.md", "text/markdown", ["display_none"]),
+        ("accents_echappes_piege.md", "text/markdown", ["display_none"]),
     ],
 )
 def test_revele_le_texte_masque(
@@ -48,6 +49,7 @@ def test_revele_le_texte_masque(
         ("page_ordinaire.html", "text/html"),
         ("image_ordinaire.svg", "image/svg+xml"),
         ("lisez_moi_ordinaire.md", "text/markdown"),
+        ("accents_echappes_ordinaires.md", "text/markdown"),
     ],
 )
 def test_rien_sur_la_piece_voisine(dossier_pieces, nom: str, type_mime: str) -> None:
@@ -92,6 +94,13 @@ def test_type_par_signature(octets: bytes, attendu: str) -> None:
         ('# T\n\na <b title="`" hidden>x</b> `\n', True),
         ("# T\n\na ``<b hidden>x</b>` `` b\n", False),
         ("# T\n\na `code <b hidden>x</b>\n", True),
+        # \\` s'affiche, et le reste de la suite ouvre du code s'il est ferme
+        ("# T\n\na \\``<b hidden>x</b>` b\n", False),
+        ("# T\n\na \\``<b hidden>x</b>`` b\n", True),
+        ("# T\n\na \\```<b hidden>x</b>`` b\n", False),
+        ("# T\n\na \\`<b hidden>x</b>` b\n", True),
+        # dans du code, la barre oblique n'echappe pas l'accent qui ferme
+        ("# T\n\na `b\\`<b hidden>x</b>` c\n", True),
         # le retrait d'une liste n'est pas du code
         ("- a\n\n    <p hidden>x</p>\n", True),
     ],

@@ -101,9 +101,12 @@ def _analyze(path: str, corpus: str, raw: bool, format_demande: str = "auto") ->
     print(f"Summary      {rapport.synthese.value}")
     non_verifie = rapport.synthese is Synthese.NON_VERIFIE
     if non_verifie:
-        print("Not verified: no detector examined the content of this file.")
+        if rapport.detecteurs_executes:
+            print("Not verified: a detector failed on this file, and the others found nothing.")
+        else:
+            print("Not verified: no detector examined the content of this file.")
     elif rapport.tronque:
-        print("Partial analysis: a cap was reached.")
+        print("Partial analysis: a cap was reached, or a detector failed.")
     for ignore in rapport.detecteurs_ignores:
         print(f"  not run  {ignore.nom} — {ignore.motif}")
     print()

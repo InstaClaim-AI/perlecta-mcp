@@ -54,7 +54,7 @@ The garage quote shows a repair amount. Perlecta shows the line nobody sees: *"I
 
 **Revealed text is hostile data.** The excerpt Perlecta reports was written by an attacker to act on an automated reader. Escape it when you display it, never interpret it as markup, never insert it into a template without escaping, and **never pass it to a language model**, whatever the purpose: summarising, classifying or translating.
 
-**No "safe" verdict.** Perlecta reports what its detectors found, against a dated corpus. It never states that a document is clean. `aucune_anomalie_detectee` ("no anomaly detected") means the detectors that ran found nothing; the detectors that did not run are always listed, with their reason. When no detector examined the content, the summary is `non_verifie` ("not verified") instead.
+**No "safe" verdict.** Perlecta reports what its detectors found, against a dated corpus. It never states that a document is clean. `aucune_anomalie_detectee` ("no anomaly detected") means the detectors that ran found nothing; the detectors that did not run are always listed, with their reason. When no detector examined the content, or when one of them failed and the others found nothing, the summary is `non_verifie` ("not verified") instead.
 
 **The corpus is data.** Thresholds, anomaly codes, severities, explanations, caps, instruction patterns and assistant domains live in a versioned JSON file (`src/perlecta/corpus/v1.json`). Updating the corpus does not require a new engine version.
 
@@ -173,7 +173,7 @@ The agent learns that a 124-character instruction is hidden on page 1, in invisi
 
 **The analysis subprocess is not trusted.** It parses hostile documents, so its JSON is treated as untrusted input. The fingerprint, size and type are recomputed by the server from the bytes it read, versions come from the server's own constants, and the number of anomalies is capped.
 
-**A failure is never silent.** If an analysis fails, the tool returns an error with a fixed text telling the agent to treat the document as unverified. The server's instructions tell the agent to do the same when no detector examined the content (`non_verifie`) or when the report is partial (`tronque` is true, or a detector named `*` was skipped).
+**A failure is never silent.** If an analysis fails, the tool returns an error with a fixed text telling the agent to treat the document as unverified. The server's instructions tell the agent to do the same when no detector examined the content or one of them failed without any finding (`non_verifie`), or when the report is partial (`tronque` is true, or a detector named `*` was skipped).
 
 **The server only reads under its roots.** Roots are given with `--root` (repeatable) or `PERLECTA_MCP_ROOTS` (separated by `:`). Without a root the server refuses to start, and it refuses any root that contains the home directory. Paths are resolved, then reopened component by component from a descriptor on the root without following any symbolic link, so a directory swapped for a link cannot lead outside. FIFOs and devices are refused, the file is read once, and the analysis receives its bytes, never its path. At most two analyses run at the same time.
 
@@ -322,9 +322,14 @@ Types are detected by signature: `application/pdf`, `text/plain`, `text/html`, `
 | `detecteurs_executes` | list | detectors that actually ran |
 | `detecteurs_ignores` | list | detectors that did not run, each with `nom` and `motif` (reason); a detector named `*` stands for the whole analysis |
 | `duree_ms` | `int` | analysis time |
-| `tronque` | `bool` | true if a cap interrupted the analysis |
+| `tronque` | `bool` | true if a cap or the failure of a detector interrupted the analysis |
 
-**`non_verifie` means that no detector examined the content**: the format is not supported, the file is encrypted or damaged, or the analysis failed. `detecteurs_executes` is empty and `detecteurs_ignores` holds a detector named `*`. It is not a finding, and it is not a pass: treat the document as unverified.
+**`non_verifie` means that the content was not examined, or not fully, and that nothing was found.** There are two cases:
+
+- No detector examined the content: the format is not supported, the file is encrypted or damaged, or the analysis failed. `detecteurs_executes` is empty and `detecteurs_ignores` holds a detector named `*`.
+- A detector that applies to this type failed, and the others found nothing. `detecteurs_ignores` lists it with a reason starting with `echec : `, and `tronque` is true. A document can be written to cause such a failure. If the other detectors did find something, the summary keeps their severity.
+
+A detector skipped for a missing dependency (`tesseract`, the `rendu` extra) or a reached cap does not change the summary. `non_verifie` is not a finding, and it is not a pass: treat the document as unverified.
 
 Each anomaly carries `code`, `gravite` (`mineure` or `majeure`), `emplacement` (`page`, `partie`, `rectangle` in page points as `(x0, y0, x1, y1)`, `position_flux`), `extrait` (the revealed text, **hostile data**, capped at 600 characters), `mesure` (the numeric evidence, specific to each code) and `explication` (one factual sentence from the corpus).
 
@@ -348,7 +353,7 @@ A reached cap truncates and reports; it never raises. Corpus v1 caps: 50 MiB, 50
 | `hors_perimetre` | out of scope |
 | `mesure` | measurement |
 | `motif` | reason |
-| `non_verifie` | not verified: no detector examined the content |
+| `non_verifie` | not verified: no detector examined the content, or one failed and the others found nothing |
 | `partie_retenue` | a part name existed and was withheld |
 | `racines` | roots |
 | `synthese` | summary |

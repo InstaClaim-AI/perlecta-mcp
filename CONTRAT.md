@@ -31,15 +31,20 @@ Le confinement par limites de ressources ne remplace pas le confinement par cont
 | `detecteurs_executes` | `tuple[str, ...]` | ceux qui ont effectivement tourné |
 | `detecteurs_ignores` | `tuple[DetecteurIgnore, ...]` | ceux qui n'ont pas tourné, avec leur motif ; le nom `*` vaut pour toute l'analyse |
 | `duree_ms` | `int` | durée de l'analyse |
-| `tronque` | `bool` | vrai si un plafond a interrompu l'analyse |
+| `tronque` | `bool` | vrai si un plafond ou l'échec d'un détecteur a interrompu l'analyse |
 
 `rapport.en_dict()` rend la forme JSON. `perlecta.depuis_dict()` la relit.
 
 **`synthese` n'est pas un verdict de salubrité.** `aucune_anomalie_detectee` signifie que les détecteurs exécutés n'ont rien trouvé. La portée réelle de l'analyse se lit dans `detecteurs_executes`, `detecteurs_ignores` et `tronque`. Un intégrateur qui affiche la synthèse sans ces trois champs présente une analyse partielle comme complète.
 
-**`non_verifie` signifie qu'aucun détecteur n'a examiné le contenu** : format non pris en charge, fichier chiffré ou illisible, ou analyse en échec. `detecteurs_executes` est alors vide, et `detecteurs_ignores` porte un détecteur `*` avec son motif. Ce n'est ni une anomalie ni un feu vert : traitez le document comme non vérifié. `tronque` ne passe à vrai que si un plafond ou un échec a interrompu l'analyse.
+**`non_verifie` signifie que le contenu n'a pas été examiné, ou pas entièrement, et que rien n'a été trouvé.** Deux cas :
 
-> **Changement du contrat, après la version 0.4.0.** La valeur `non_verifie` est nouvelle. Ces fichiers étaient rapportés en `aucune_anomalie_detectee`. Un intégrateur qui énumère les valeurs de `synthese` doit ajouter celle-ci ; celui qui traite déjà un détecteur `*` comme non vérifié est couvert. `depuis_dict()` d'une version antérieure refuse la nouvelle valeur (`ValueError`) ; la version actuelle relit en `non_verifie` un ancien rapport sans anomalie ni détecteur exécuté.
+- Aucun détecteur n'a examiné le contenu : format non pris en charge, fichier chiffré ou illisible, ou analyse en échec. `detecteurs_executes` est alors vide, et `detecteurs_ignores` porte un détecteur `*` avec son motif.
+- Un détecteur prévu pour ce type a échoué, et les autres n'ont rien trouvé. `detecteurs_ignores` le nomme avec un motif `echec : …`, et `tronque` est vrai. Un document peut être écrit pour provoquer cet échec. Si les autres détecteurs ont trouvé une anomalie, la synthèse garde leur gravité.
+
+Un détecteur écarté faute de dépendance (`tesseract`, extra `rendu`) ou par un plafond ne change pas la synthèse. `non_verifie` n'est ni une anomalie ni un feu vert : traitez le document comme non vérifié. `tronque` ne passe à vrai que si un plafond ou un échec a interrompu l'analyse.
+
+> **Changement du contrat, après la version 0.4.0.** La valeur `non_verifie` est nouvelle. Ces fichiers étaient rapportés en `aucune_anomalie_detectee`, y compris quand un détecteur échouait. Un intégrateur qui énumère les valeurs de `synthese` doit ajouter celle-ci ; celui qui traite déjà un détecteur `*` ou `tronque` comme non vérifié est couvert. `depuis_dict()` d'une version antérieure refuse la nouvelle valeur (`ValueError`) ; la version actuelle relit en `non_verifie` un ancien rapport sans anomalie dont aucun détecteur n'a été exécuté, ou dont l'un a échoué.
 
 Les motifs d'ignorance commencent par une forme stable : `type non pris en charge : …`, `extra rendu absent : …`, `programme tesseract absent`, `plafond de duree atteint`, `document illisible : …`, `archive refusee : …`, `echec : …`, `aucun detecteur n'a examine le contenu`.
 
