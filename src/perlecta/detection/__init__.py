@@ -24,6 +24,7 @@ from perlecta.detection import (  # noqa: F401
     pdf_texte_remplacement,
     pdf_tounicode,
     pptx_texte_masque,
+    texte_repousse,
     xlsx_texte_masque,
 )
 from perlecta.detection.base import (

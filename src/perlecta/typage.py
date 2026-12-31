@@ -22,6 +22,9 @@ SVG = "image/svg+xml"
 MARKDOWN = "text/markdown"
 TYPES_BALISES = (HTML, SVG, MARKDOWN)
 
+AGENDA = "text/calendar"
+_AGENDA = re.compile(rb"\s*BEGIN:VCALENDAR\s", re.IGNORECASE)
+
 _ENTETES_COURRIEL = (b"from:", b"received:", b"return-path:", b"message-id:", b"mime-version:")
 
 _DOCTYPE = re.compile(rb"<!doctype\s+([a-z:]+)[^\[>]*(?:\[[^\]]*\]\s*)?>?", re.IGNORECASE)
@@ -94,6 +97,10 @@ def _est_utf8(debut: bytes) -> bool:
     return True
 
 
+def est_agenda(octets: bytes) -> bool:
+    return _AGENDA.match(octets) is not None
+
+
 def detecter(octets: bytes) -> str:
     debut = octets[:1024]
     for signature, type_mime in SIGNATURES:
@@ -106,9 +113,14 @@ def detecter(octets: bytes) -> str:
     if any(minuscules.startswith(e) for e in _ENTETES_COURRIEL):
         return "message/rfc822"
     if octets.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        balisage = _balisage(octets.decode("utf-16", errors="replace").encode("utf-8", "replace"))
+        texte = octets.decode("utf-16", errors="replace").encode("utf-8", "replace")
+        if est_agenda(texte):
+            return AGENDA
+        balisage = _balisage(texte)
         return balisage or "application/octet-stream"
     texte = octets.removeprefix(codecs.BOM_UTF8)
+    if est_agenda(texte):
+        return AGENDA
     if b"\x00" not in debut:
         balisage = _balisage(texte)
         # une page peut etre en cp1252 ; un binaire qui contient « <p> » n'est pas du Markdown

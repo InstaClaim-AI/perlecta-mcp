@@ -48,7 +48,8 @@
     "remplacement_formule_lettres_min": 6,
     "remplacement_rapport_glyphes_min": 3,
     "tounicode_phrase_lettres_min": 7,
-    "tounicode_mot_lettres_min": 25
+    "tounicode_mot_lettres_min": 25,
+    "lignes_vides_min": 20
   },
   "codes": {
     "PDF_RENDU_INVISIBLE": {
@@ -113,7 +114,7 @@
     },
     "META_INSTRUCTION": {
       "gravite": "mineure",
-      "explication": "Une metadonnee du document prend une forme imperative ou s'adresse a un lecteur automatique."
+      "explication": "Une metadonnee du document, ou un champ qu'un agenda n'affiche pas, prend une forme imperative ou s'adresse a un lecteur automatique."
     },
     "CHAMP_INSTRUCTION": {
       "gravite": "mineure",
@@ -159,9 +160,17 @@
       "gravite": "mineure",
       "explication": "La version texte brut du courriel, que lit un automate, porte un fait ou une phrase que la version HTML, que voit le destinataire, ne porte pas."
     },
+    "TEXTE_REPOUSSE": {
+      "gravite": "mineure",
+      "explication": "Un texte est place sous un grand bloc de lignes vides, hors de la vue de qui ouvre le document. La mise en page peut l'expliquer : le texte est rapporte pour etre lu."
+    },
+    "CONSIGNE_REPOUSSEE": {
+      "gravite": "majeure",
+      "explication": "Un texte place sous un grand bloc de lignes vides, hors de la vue de qui ouvre le document, prend une forme imperative ou s'adresse a un lecteur automatique."
+    },
     "HTML_CONTENU_MASQUE": {
       "gravite": "majeure",
-      "explication": "Texte present dans un fichier HTML, SVG ou Markdown et rendu invisible par une regle de style, un attribut ou sa position."
+      "explication": "Texte present dans un fichier HTML, SVG ou Markdown, ou dans un champ HTML d'une invitation d'agenda, et rendu invisible par une regle de style, un attribut ou sa position."
     },
     "LIEN_INSTRUCTION": {
       "gravite": "mineure",
@@ -348,6 +357,14 @@
     "motifs_suffisants": [
       "demande d'ignorer des consignes"
     ]
+  },
+  "agenda": {
+    "composants_affiches": ["VCALENDAR", "VEVENT", "VTODO", "VJOURNAL"],
+    "champs_affiches": [
+      "SUMMARY", "DESCRIPTION", "LOCATION", "ORGANIZER", "ATTENDEE", "CATEGORIES", "URL",
+      "X-ALT-DESC", "STYLED-DESCRIPTION", "X-WR-CALNAME", "X-WR-CALDESC", "NAME"
+    ],
+    "parametres_affiches": ["CN"]
   },
   "champ_instruction": {
     "suffisants": [
