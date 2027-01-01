@@ -30,10 +30,9 @@ from perlecta.detection._instructions import (
     passage,
 )
 from perlecta.detection._json_ld import est_json_ld, textes_json_ld
-from perlecta.detection._markdown import html_de_markdown
+from perlecta.detection._markdown import lectures_html, nouvelles
 from perlecta.detection._masquage import anomalie
 from perlecta.detection._svg import DESCRIPTIONS
-from perlecta.detection._texte import decoder_texte
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
 
@@ -239,12 +238,10 @@ class HtmlConsigneBalisage:
         elif contexte.type_detecte == AGENDA:
             parties = champs_html(contexte)
         else:
-            texte = decoder_texte(contexte.octets)
-            if contexte.type_detecte == MARKDOWN:
-                texte = html_de_markdown(texte)
-            parties = [("corps", texte)]
+            parties = [("corps", html) for html in lectures_html(contexte)]
         anomalies: list[Anomalie] = []
         for partie, html in parties:
+            deja = list(anomalies) if contexte.type_detecte == MARKDOWN else []
             page: str | None = None
             for fragment in fragments(html):
                 libelles = libelles_instruction(fragment.texte, contexte.corpus)
@@ -266,7 +263,7 @@ class HtmlConsigneBalisage:
                     mesure["propriete"] = contexte.extrait(fragment.propriete)
                 debut = debut_instruction(fragment.texte, contexte.corpus)
                 extrait = passage(contexte, fragment.texte, debut)
-                anomalies.append(anomalie(contexte, CODE, partie, extrait, mesure))
+                anomalies += nouvelles([anomalie(contexte, CODE, partie, extrait, mesure)], deja)
         return anomalies
 
 

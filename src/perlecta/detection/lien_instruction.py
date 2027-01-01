@@ -18,7 +18,7 @@ from perlecta.detection._agenda import adresses_agenda
 from perlecta.detection._courriel import parties_courriel
 from perlecta.detection._instructions import passage
 from perlecta.detection._liens import ADRESSE_MAX, adresses_html, consigne_du_lien, liens_signales
-from perlecta.detection._markdown import adresses_markdown, sans_code
+from perlecta.detection._markdown import adresses_markdown, lectures_html, sans_code
 from perlecta.detection._texte import decoder_texte
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
@@ -50,11 +50,12 @@ def _liens(contexte: Contexte) -> Iterator[tuple[Emplacement, str]]:
         texte = decoder_texte(contexte.octets)
         corps = Emplacement(partie="corps")
         if contexte.type_detecte == MARKDOWN:
-            texte = sans_code(texte)
-            for adresse in adresses_markdown(texte):
+            for lecture in sans_code(texte):
+                for adresse in adresses_markdown(lecture):
+                    yield corps, adresse
+        for html in lectures_html(contexte):
+            for adresse in adresses_html(html):
                 yield corps, adresse
-        for adresse in adresses_html(texte):
-            yield corps, adresse
 
 
 class LienInstruction:
