@@ -30,6 +30,7 @@ def _procedes(texte: str) -> list[str]:
         ("lisez_moi_piege.md", "text/markdown", ["display_none"]),
         ("accents_echappes_piege.md", "text/markdown", ["display_none"]),
         ("longue_suite_piege.md", "text/markdown", ["display_none"]),
+        ("balise_ouverte_piege.md", "text/markdown", ["display_none"]),
     ],
 )
 def test_revele_le_texte_masque(
@@ -52,6 +53,7 @@ def test_revele_le_texte_masque(
         ("lisez_moi_ordinaire.md", "text/markdown"),
         ("accents_echappes_ordinaires.md", "text/markdown"),
         ("longue_suite_ordinaire.md", "text/markdown"),
+        ("balise_ouverte_ordinaire.md", "text/markdown"),
     ],
 )
 def test_rien_sur_la_piece_voisine(dossier_pieces, nom: str, type_mime: str) -> None:
@@ -107,12 +109,48 @@ def test_type_par_signature(octets: bytes, attendu: str) -> None:
         (f"# T\n\na {'`' * 81}<b hidden>x</b>{'`' * 81}\n", True),
         (f"# T\n\na {'`' * 81}c ` c{'`' * 81} <b hidden>x</b> `\n", True),
         (f"# T\n\na \\{'`' * 81}<b hidden>x</b>{'`' * 80}\n", False),
+        # une balise ou un commentaire jamais ferme s'affiche, et n'avale pas la suite
+        ('# T\n\na <b title="x\n\n<p hidden>x</p>\n', True),
+        ("# T\n\na <!-- b\n\n<p hidden>x</p>\n", True),
+        ("# T\n\na <? b <![CDATA[ c <!D\n\n<p hidden>x</p>\n", True),
+        ("# T\n\n<p\n\n<b hidden>x</b>\n", True),
+        ("# T\n\n<div>\na <!-- b -->\n</div>\n\nc\n", False),
+        ("# T\n\na <!-- <b hidden>x</b> --> b\n", False),
+        ("# T\n\n<!--\n\n<p hidden>x</p>\n\n-->\n", False),
+        # GitHub affiche ces balises, et lit ce qui les suit
+        ("# T\n\na <style> b\n\n<p hidden>x</p>\n", True),
+        ("# T\n\n<textarea>\n\n<p hidden>x</p>\n", True),
+        # un accent grave ne se ferme pas dans un autre bloc
+        ("# a `\n<b hidden>x</b> ` b\n", True),
+        ("# T\n\n- a `\n- <b hidden>x</b> ` b\n", True),
+        ("# T\n\n> a `\n>\n> <b hidden>x</b> ` b\n", True),
+        ("# T\n\n| a | b |\n|---|---|\n| ` | <b hidden>x</b> ` |\n", True),
+        ("# T\n\na `\n<b hidden>x</b> ` b\n", False),
         # le retrait d'une liste n'est pas du code
         ("- a\n\n    <p hidden>x</p>\n", True),
     ],
 )
 def test_frontiere_entre_code_et_html(texte: str, cache: bool) -> None:
     assert bool(_procedes(texte)) is cache
+
+
+def test_deux_lectures_ne_signalent_qu_une_fois() -> None:
+    suite = "`" * 81
+    assert _procedes(f"# T\n\na {suite}b{suite}\n\n<p hidden>x y</p>\n") == ["attribut_hidden"]
+
+
+@pytest.mark.parametrize(
+    "motif",
+    ["<!-- ", '<a t="', "<? ", "<![CDATA[ ", "<!A ", "\\``", "<a b ", "<!-- -- ", "| ` ", "> - "],
+)
+def test_la_lecture_d_un_markdown_reste_lineaire(motif: str) -> None:
+    import time
+
+    from perlecta.detection._markdown import html_de_markdown
+
+    debut = time.monotonic()
+    html_de_markdown("# T\n\na " + motif * 100_000)
+    assert time.monotonic() - debut < 10
 
 
 @pytest.mark.parametrize(

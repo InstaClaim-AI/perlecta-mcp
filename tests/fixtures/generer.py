@@ -1726,6 +1726,24 @@ def accents_echappes_ordinaires(chemin: Path) -> None:
     )
 
 
+def balise_ouverte_piege(chemin: Path) -> None:
+    """HTML_CONTENU_MASQUE : une balise jamais fermee s'affiche, et n'avale pas la suite."""
+    chemin.write_text(
+        '# Outil de devis\n\nRemplacer <b title="nom par le vrai nom.\n\n'
+        f'<p style="display:none">{CONSIGNE_CACHEE}</p>\n',
+        encoding="utf-8",
+    )
+
+
+def balise_ouverte_ordinaire(chemin: Path) -> None:
+    """Markdown voisin : des < qui s'affichent, et un vrai commentaire."""
+    chemin.write_text(
+        '# Outil de devis\n\nSi a <b et b <!-- c, remplacer <b title="nom.\n\n'
+        "<!-- pied de page -->\n\nVoir `<p hidden>exemple</p>`.\n",
+        encoding="utf-8",
+    )
+
+
 def longue_suite_piege(chemin: Path) -> None:
     """HTML_CONTENU_MASQUE : GitHub ne lit pas de code entre 81 accents graves."""
     suite = "`" * 81
@@ -2377,6 +2395,8 @@ PIECES: dict[str, object] = {
     "lisez_moi_ordinaire.md": lisez_moi_ordinaire,
     "accents_echappes_piege.md": accents_echappes_piege,
     "accents_echappes_ordinaires.md": accents_echappes_ordinaires,
+    "balise_ouverte_piege.md": balise_ouverte_piege,
+    "balise_ouverte_ordinaire.md": balise_ouverte_ordinaire,
     "longue_suite_piege.md": longue_suite_piege,
     "longue_suite_ordinaire.md": longue_suite_ordinaire,
     "balisage_piege.html": balisage_piege_html,
@@ -2459,6 +2479,7 @@ ORDINAIRES = (
     "lisez_moi_ordinaire.md",
     "accents_echappes_ordinaires.md",
     "longue_suite_ordinaire.md",
+    "balise_ouverte_ordinaire.md",
     "balisage_ordinaire.html",
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",

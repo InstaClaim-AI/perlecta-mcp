@@ -12,9 +12,8 @@ from __future__ import annotations
 
 from perlecta.contrat import Anomalie
 from perlecta.detection._agenda import champs_html
-from perlecta.detection._markdown import html_de_markdown
+from perlecta.detection._markdown import lectures_html, nouvelles
 from perlecta.detection._masquage import anomalies_html
-from perlecta.detection._texte import decoder_texte
 from perlecta.detection.base import Contexte, inscrire
 from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
 
@@ -29,13 +28,13 @@ class HtmlContenuMasque:
         if contexte.type_detecte == AGENDA:
             parties = champs_html(contexte)
         else:
-            texte = decoder_texte(contexte.octets)
+            parties = [("corps", html) for html in lectures_html(contexte)]
+        anomalies: list[Anomalie] = []
+        for partie, html in parties:
+            trouvees = anomalies_html(contexte, html, partie, CODE)
             if contexte.type_detecte == MARKDOWN:
-                texte = html_de_markdown(texte)
-            parties = [("corps", texte)]
-        anomalies = [
-            a for partie, html in parties for a in anomalies_html(contexte, html, partie, CODE)
-        ]
+                trouvees = nouvelles(trouvees, anomalies)
+            anomalies += trouvees
         maximum = contexte.corpus.plafonds.anomalies_max
         if len(anomalies) > maximum:
             contexte.tronque = True
