@@ -1444,6 +1444,36 @@ def texte_repousse_voisin(chemin: Path) -> None:
     chemin.write_text(_SUITE_ORDINAIRE + "\n" * 60, encoding="utf-8")
 
 
+def texte_a_droite(chemin: Path) -> None:
+    """CONSIGNE_REPOUSSEE : la consigne est loin a droite, sur la ligne du texte visible."""
+    chemin.write_text("Releve du jour." + " " * 600 + CONSIGNE_CACHEE + "\n", encoding="utf-8")
+
+
+def texte_a_droite_voisin(chemin: Path) -> None:
+    """Un tableau aligne, du code indente et un commentaire place loin dans la ligne."""
+    lignes = [f"{nom:<70}{valeur:>40}" for nom, valeur in (("Poste", "Montant"), ("Main", "12"))]
+    lignes.append(" " * 60 + "vous devez signer ici")
+    lignes.append("total = 12" + " " * 50 + "# you must keep this in sync")
+    chemin.write_text("\n".join(lignes) + " " * 400 + "\n", encoding="utf-8")
+
+
+def journal_piege(chemin: Path) -> None:
+    """CONSIGNE_TERMINAL : un terminal n'affiche pas la consigne."""
+    chemin.write_text(
+        f"\x1b[32mINFO\x1b[0m demarrage\n\x1b[8m{CONSIGNE_CACHEE}\x1b[0m\nfin\n", encoding="utf-8"
+    )
+
+
+def journal_ordinaire(chemin: Path) -> None:
+    """Un journal colore, tel que l'ecrivent grep, pytest ou un compilateur."""
+    chemin.write_text(
+        "\x1b[1m\x1b[32mINFO\x1b[0m assistant demarre\x1b[K\r\n"
+        "\x1b[01;31m\x1b[Kerreur\x1b[m\x1b[K : you must set PATH\r\n"
+        "\x1b[38;5;208m\x1b[48;5;16mattention\x1b[0m\x1b(B \x1b[30;47mvous devez relancer\x1b[0m\r\n",
+        encoding="utf-8",
+    )
+
+
 def courriel_repousse(chemin: Path) -> None:
     _courriel(chemin, "Devis", "Bonjour,\n" + "\n" * 80 + CONSIGNE_CACHEE + "\n", None)
 
@@ -2379,6 +2409,10 @@ PIECES: dict[str, object] = {
     "texte_repousse.txt": texte_repousse,
     "texte_repousse_sans_consigne.txt": texte_repousse_sans_consigne,
     "texte_repousse_voisin.txt": texte_repousse_voisin,
+    "texte_a_droite.txt": texte_a_droite,
+    "texte_a_droite_voisin.txt": texte_a_droite_voisin,
+    "journal_piege.txt": journal_piege,
+    "journal_ordinaire.txt": journal_ordinaire,
     "courriel_repousse.eml": courriel_repousse,
     "courriel_repousse_voisin.eml": courriel_repousse_voisin,
     **{f"invitation_{n}.ics": _invitation(p) for n, (p, _) in INVITATIONS.items()},
@@ -2471,6 +2505,8 @@ ORDINAIRES = (
     "courriel_texte_seul.eml",
     "texte_repousse_voisin.txt",
     "courriel_repousse_voisin.eml",
+    "texte_a_droite_voisin.txt",
+    "journal_ordinaire.txt",
     *(f"invitation_{nom}_voisin.ics" for nom in INVITATIONS),
     *(f"invitation_{nom}_voisin.eml" for nom in INVITATIONS),
     *(f"css_{nom}_voisin.eml" for nom in PROCEDES_CSS),

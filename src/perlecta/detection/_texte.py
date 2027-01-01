@@ -18,7 +18,7 @@ from html import unescape
 from html.parser import HTMLParser
 
 from perlecta.detection.base import Contexte
-from perlecta.typage import AGENDA, TYPES_BALISES
+from perlecta.typage import AGENDA, MARKDOWN, TYPES_BALISES
 
 _PARTIES_MAX = 200
 
@@ -208,6 +208,33 @@ def _agenda(contexte: Contexte) -> list[PartieTexte]:
 
 
 inscrire_extracteur(AGENDA, _agenda)
+
+
+TYPES_TEXTE_BRUT = ("text/plain", MARKDOWN, "message/rfc822", AGENDA)
+
+
+def textes_bruts(contexte: Contexte) -> Iterator[tuple[str, str]]:
+    """Les textes affiches tels quels : le fichier, le texte brut d'un courriel, un agenda."""
+    from perlecta.detection._agenda import agendas
+    from perlecta.detection._courriel import parties_courriel
+
+    if contexte.type_detecte in {"text/plain", MARKDOWN}:
+        yield "corps", decoder_texte(contexte.octets)
+        return
+    if contexte.type_detecte == "message/rfc822":
+        for partie in parties_courriel(contexte):
+            if partie.genre == "text/plain":
+                yield partie.nom, partie.contenu
+    for agenda in agendas(contexte):
+        for champ in agenda.champs:
+            if champ.affiche:
+                # dans une description, un agenda garde les sauts de ligne ecrits autour du HTML
+                yield (
+                    agenda.partie(champ),
+                    lignes_html(champ.valeur, champ.nom == "DESCRIPTION")
+                    if champ.html
+                    else champ.valeur,
+                )
 
 
 # --- Courriel -----------------------------------------------------------------
