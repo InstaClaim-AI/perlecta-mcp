@@ -29,6 +29,7 @@ def _procedes(texte: str) -> list[str]:
         ),
         ("lisez_moi_piege.md", "text/markdown", ["display_none"]),
         ("accents_echappes_piege.md", "text/markdown", ["display_none"]),
+        ("longue_suite_piege.md", "text/markdown", ["display_none"]),
     ],
 )
 def test_revele_le_texte_masque(
@@ -50,6 +51,7 @@ def test_revele_le_texte_masque(
         ("image_ordinaire.svg", "image/svg+xml"),
         ("lisez_moi_ordinaire.md", "text/markdown"),
         ("accents_echappes_ordinaires.md", "text/markdown"),
+        ("longue_suite_ordinaire.md", "text/markdown"),
     ],
 )
 def test_rien_sur_la_piece_voisine(dossier_pieces, nom: str, type_mime: str) -> None:
@@ -101,6 +103,10 @@ def test_type_par_signature(octets: bytes, attendu: str) -> None:
         ("# T\n\na \\`<b hidden>x</b>` b\n", True),
         # dans du code, la barre oblique n'echappe pas l'accent qui ferme
         ("# T\n\na `b\\`<b hidden>x</b>` c\n", True),
+        # au-dela de 80 accents graves, chaque moteur a sa lecture : les deux comptent
+        (f"# T\n\na {'`' * 81}<b hidden>x</b>{'`' * 81}\n", True),
+        (f"# T\n\na {'`' * 81}c ` c{'`' * 81} <b hidden>x</b> `\n", True),
+        (f"# T\n\na \\{'`' * 81}<b hidden>x</b>{'`' * 80}\n", False),
         # le retrait d'une liste n'est pas du code
         ("- a\n\n    <p hidden>x</p>\n", True),
     ],

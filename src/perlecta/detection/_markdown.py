@@ -38,12 +38,27 @@ _DESTINATION_DE_DEFINITION = re.compile(
 _JETON_DE_LIEN = re.compile(r"\\[!-/:-@\[-`{-~]|\]\(|[()]|\s+|<[^<>\n]*>")
 _ECHAPPEMENT = re.compile(r"\\([!-/:-@\[-`{-~])")
 _JETON = re.compile(r"\\.|<!--.*?-->|</?[a-zA-Z][^<>]*>|`+", re.DOTALL)
+# au-dela, cmark (GitHub) affiche la suite et lit le HTML qu'elle entoure ; CommonMark
+# n'a pas de limite et y voit du code
+_SUITE_MAX = 80
 
 
 def _en_ligne(texte: str, code: Callable[[str], str]) -> str:
-    """Reecrit par `code` les passages entre accents graves d'un paragraphe."""
+    """Reecrit par `code` les passages entre accents graves d'un paragraphe.
+
+    Quand les moteurs de rendu ne s'accordent pas sur ce qui est du code, les deux
+    lectures sont rendues : n'en garder qu'une ferait de l'autre une cachette.
+    """
     if "`" not in texte and "\\" not in texte:
         return texte
+    lecture = _lire_en_ligne(texte, code, len(texte))
+    if "`" * (_SUITE_MAX + 1) not in texte:
+        return lecture
+    autre = _lire_en_ligne(texte, code, _SUITE_MAX)
+    return lecture if autre == lecture else lecture + "\n\n" + autre
+
+
+def _lire_en_ligne(texte: str, code: Callable[[str], str], suite_max: int) -> str:
     # positions des suites d'accents graves, par longueur, de la fin vers le debut
     suites: dict[int, list[int]] = {}
     for suite in re.finditer(r"`+", texte):
@@ -61,7 +76,7 @@ def _en_ligne(texte: str, code: Callable[[str], str]) -> str:
             morceaux.append("&lt;" if jeton == "\\<" else jeton)
         elif jeton.startswith("`"):
             # apres \`, le reste de la suite ouvre du code : sa longueur peut manquer a la table
-            fermantes = suites.get(len(jeton), [])
+            fermantes = suites.get(len(jeton), []) if len(jeton) <= suite_max else []
             while fermantes and fermantes[-1] < position:
                 fermantes.pop()
             if fermantes:

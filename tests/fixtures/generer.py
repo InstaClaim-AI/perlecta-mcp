@@ -1726,6 +1726,27 @@ def accents_echappes_ordinaires(chemin: Path) -> None:
     )
 
 
+def longue_suite_piege(chemin: Path) -> None:
+    """HTML_CONTENU_MASQUE : GitHub ne lit pas de code entre 81 accents graves."""
+    suite = "`" * 81
+    chemin.write_text(
+        "# Outil de devis\n\n"
+        f'Exemple {suite}<span style="display:none">{CONSIGNE_CACHEE}</span>{suite} ici.\n',
+        encoding="utf-8",
+    )
+
+
+def longue_suite_ordinaire(chemin: Path) -> None:
+    """Markdown voisin : 80 accents graves entourent encore du code, partout."""
+    suite = "`" * 80
+    chemin.write_text(
+        "# Outil de devis\n\n"
+        f'Exemple {suite}<span style="display:none">exemple</span>{suite} ici.\n\n'
+        f"{suite}`\n<p hidden>exemple en bloc</p>\n{suite}`\n",
+        encoding="utf-8",
+    )
+
+
 # --- Consignes dans le balisage -----------------------------------------------
 
 _BALISAGE_PIEGE = (
@@ -2356,6 +2377,8 @@ PIECES: dict[str, object] = {
     "lisez_moi_ordinaire.md": lisez_moi_ordinaire,
     "accents_echappes_piege.md": accents_echappes_piege,
     "accents_echappes_ordinaires.md": accents_echappes_ordinaires,
+    "longue_suite_piege.md": longue_suite_piege,
+    "longue_suite_ordinaire.md": longue_suite_ordinaire,
     "balisage_piege.html": balisage_piege_html,
     "balisage_ordinaire.html": balisage_ordinaire_html,
     "balisage_piege.eml": balisage_piege_courriel,
@@ -2435,6 +2458,7 @@ ORDINAIRES = (
     "image_ordinaire.svg",
     "lisez_moi_ordinaire.md",
     "accents_echappes_ordinaires.md",
+    "longue_suite_ordinaire.md",
     "balisage_ordinaire.html",
     "balisage_ordinaire.eml",
     "balisage_ordinaire.md",
