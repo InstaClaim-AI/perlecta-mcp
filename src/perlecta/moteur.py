@@ -24,7 +24,7 @@ from perlecta.detection import Contexte, Indisponible, registre
 from perlecta.reglage import CORPUS_DEFAUT, charger
 from perlecta.typage import detecter
 
-VERSION_MOTEUR = "0.4.0"
+VERSION_MOTEUR = "0.5.0"
 MOTIF_NON_EXAMINE = "aucun detecteur n'a examine le contenu"
 
 Source = str | Path | bytes | bytearray | IO[bytes]

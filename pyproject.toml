@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "perlecta"
-version = "0.4.0"
+version = "0.5.0"
 description = "Reveals content that is present in a document but invisible on screen, with a local MCP server for AI agents"
 readme = "README.md"
 requires-python = ">=3.10"

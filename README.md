@@ -153,7 +153,7 @@ Calling `analyze_document` on the quote above returns, in part:
   "empreinte": "527f523e316586b5abcaf5d34351e6ccade0ceab2e5dc66701ef9cdf4cf20f2b",
   "taille_octets": 2070,
   "type_detecte": "application/pdf",
-  "version_moteur": "0.4.0",
+  "version_moteur": "0.5.0",
   "version_corpus": "1",
   "detecteurs_ignores": [
     { "nom": "DOCX_TEXTE_MASQUE", "motif": "type non pris en charge : application/pdf" },
@@ -403,6 +403,8 @@ pytest -q
 ```
 
 For every code, one generated document carries the anomaly and a neighbouring one does not, and a batch of ordinary documents (clean quote and invoice, legitimate watermark, white text on a colored background, rotated page, ordinary email and Word files) must stay free of any anomaly. Tests run against Python 3.10, 3.11 and 3.12 in CI.
+
+Changes between versions, including those that affect integrators, are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Issues and pull requests are welcome. A document that hides content Perlecta misses is the most useful contribution of all: please attach it, or a script that builds it.
 
